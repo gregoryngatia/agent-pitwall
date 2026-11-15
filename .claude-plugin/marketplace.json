@@ -1,0 +1,14 @@
+{
+  "name": "agent-huddle-local",
+  "description": "Local marketplace for the Agent Huddle hook plugin",
+  "owner": {
+    "name": "Agent Huddle"
+  },
+  "plugins": [
+    {
+      "name": "agent-huddle",
+      "source": "./plugin",
+      "description": "Sends Claude Code hook events to the Agent Huddle macOS widget on 127.0.0.1:47821"
+    }
+  ]
+}

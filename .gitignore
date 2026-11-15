@@ -1,0 +1,18 @@
+.build/
+.swiftpm/
+spike/log.jsonl
+.DS_Store
+dist/
+
+# local session history
+.remember/
+
+# generated art: keep only the approved cast, notes, logs and picked winners
+assets-lab/*
+!assets-lab/00-approved/
+!assets-lab/NOTES.md
+!assets-lab/REPORT.md
+!assets-lab/T*/
+assets-lab/T*/*
+!assets-lab/T*/picked/
+!assets-lab/T*/LOG.md

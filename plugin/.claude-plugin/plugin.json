@@ -1,0 +1,8 @@
+{
+  "name": "agent-huddle",
+  "version": "0.1.0",
+  "description": "Sends Claude Code hook events to the Agent Huddle macOS widget on 127.0.0.1:47821 so you can see and answer sessions without switching windows.",
+  "author": {
+    "name": "Agent Huddle"
+  }
+}

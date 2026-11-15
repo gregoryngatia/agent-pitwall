@@ -1,0 +1,1 @@
+{"session_id":"synthetic-0001","transcript_path":"/tmp/huddle-demo/synthetic-0001.jsonl","cwd":"/tmp/huddle-demo","permission_mode":"default","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"ls -la /tmp/huddle-demo"},"tool_response":{"stdout":"total 0","stderr":"","interrupted":false},"tool_use_id":"toolu_syn_01"}

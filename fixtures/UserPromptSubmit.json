@@ -1,0 +1,9 @@
+{
+  "session_id": "38c86ce6-02a4-4da4-a86f-d78e5f1e2ab1",
+  "transcript_path": "/Users/user/.claude/projects/-Users-user-PROJECTS-agent-huddle-spike-sandbox/38c86ce6-02a4-4da4-a86f-d78e5f1e2ab1.jsonl",
+  "cwd": "/Users/user/PROJECTS/agent-huddle/spike/sandbox",
+  "prompt_id": "82e71f4c-3e4c-42cb-8dc3-593936879b7e",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "Create a file named hello.txt containing the word hi using the Bash tool, then read it back."
+}

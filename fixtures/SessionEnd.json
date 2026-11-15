@@ -1,0 +1,8 @@
+{
+  "session_id": "38c86ce6-02a4-4da4-a86f-d78e5f1e2ab1",
+  "transcript_path": "/Users/user/.claude/projects/-Users-user-PROJECTS-agent-huddle-spike-sandbox/38c86ce6-02a4-4da4-a86f-d78e5f1e2ab1.jsonl",
+  "cwd": "/Users/user/PROJECTS/agent-huddle/spike/sandbox",
+  "prompt_id": "82e71f4c-3e4c-42cb-8dc3-593936879b7e",
+  "hook_event_name": "SessionEnd",
+  "reason": "other"
+}
