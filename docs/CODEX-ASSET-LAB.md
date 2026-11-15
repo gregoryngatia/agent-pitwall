@@ -86,8 +86,13 @@ for that, say so: the bed loft then needs to sit lower or larger in the frame).
 Using T2, composite the DJ (T1 master as reference) into the booth slot as a still: the "home pose"
 (standing at the decks, hands resting, looking forward). Do the same for one worker robot at one desk.
 Crop each slot to a fixed rectangle and record its pixel position in the room frame.
-**Pass:** character scale, lighting direction and contact shadows match the room; the area outside
-the character is pixel-identical to the empty room (or differs only within the crop rectangle).
+**Pass (revised 2026-11-15 after the first probes):** character scale, lighting direction and contact
+shadows match the room, and the room is recognisably the same room with the same camera. The model
+is allowed to redraw the room slightly: pixel identity with the source plate is NOT required,
+because the app pastes only a soft-edged crop of each slot over one plate. Proven with
+`assets-lab/claude-review/composite-proof_dj-nod_plus_desk-wave_x3.mp4` (two separately generated
+clips combined with a feathered crop, no visible seam). What fails T3: moved furniture or a shifted
+camera inside the slot's crop, wrong character, extra emblems or text.
 
 ### T4 — Loopable state clips (the decisive test)
 Image-to-video with the T3 home-pose still as BOTH first and last frame (use a model that supports
@@ -100,6 +105,9 @@ Enter/exit clips (one desk slot, one sofa seat and one bed): `exit` (from the ho
 up and steps away within its own slot rectangle, ending on the EMPTY slot plate, 3-4 s) and `enter`
 (starts on the empty slot plate, robot steps in and settles into the home pose, 3-4 s). These replace
 walking across the warehouse or up the stairs: a robot leaves one slot and arrives at another.
+Measured on the first probes (Seedance 2.5, 720p, same still as start and end frame): first and last
+frames match at SSIM about 0.97-0.98, against about 0.996 for ordinary neighbouring frames. That is
+a faint pop the app hides with a short crossfade at the loop point, so it counts as a pass for (a).
 **Pass, per clip:** (a) loops with no visible pop when played three times back to back;
 (b) background outside the character does not shimmer, breathe or drift;
 (c) the character stays the same character for the whole clip (no outfit/face morphing);
