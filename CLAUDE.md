@@ -5,8 +5,13 @@ The contract is `docs/SPEC.md`; read it before changing code. If it is wrong, sa
 
 ## Roles
 
-- The main session is architect and orchestrator: it writes specs and docs and checks results. It
-  does not write app code; code changes go to the `huddle-swift-worker` agent (Sonnet).
+- If the main session runs on Fable or Opus, it is architect and orchestrator: it writes specs and
+  docs and checks results, and code changes go to the `huddle-swift-worker` agent (Sonnet).
+- If the main session runs on Sonnet (the "build session"), it writes the code itself, following
+  `docs/LOBBY-SPEC.md` milestone by milestone, and consults the advisor on design choices the spec
+  does not settle. It does not change the specs' decisions on its own; it reports conflicts.
+- The lobby (second window, pan/zoom warehouse with animated robots) is specified in
+  `docs/LOBBY-SPEC.md`. It may use AVFoundation and QuartzCore.
 - Codex chats own `assets-lab/` (art only, rules in `AGENTS.md`). Do not edit files there except
   `00-approved/CAST.md` and notes the user asks for.
 - Do not report back to the user while work they asked for is still owed.
