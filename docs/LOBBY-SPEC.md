@@ -8,6 +8,70 @@ Read `CLAUDE.md` and `docs/SPEC.md` first; their hard rules apply. This file add
 the lobby may use **AVFoundation** and **QuartzCore** (Core Animation). Still no third-party
 dependencies and no Xcode.
 
+## Rendering decision (2026-11-16, user-approved): the lobby is a web page
+
+The lobby is drawn by HTML, CSS and JavaScript, served by the app's own local server and shown in
+a `WKWebView` window inside Agent Huddle. The same page also opens in any browser on this Mac.
+Reasons: it can be looked at and clicked while it is built (the native window cannot), revisions
+are quick, and a native renderer can replace it later without touching the manifest, the director
+or the art. **Where anything below still describes AppKit layers, `AVPlayerLayer`, `LobbyCamera`
+in Swift or a `SIGUSR2` snapshot, this section wins.**
+
+What lives where:
+
+- **Swift, HuddleCore** (checked by huddle-check): `LobbyManifest` (decode, validate, normalise)
+  and `LobbyDirector` (what each slot shows). No camera maths in Swift.
+- **Swift, server routes** (same `HuddleServer`, same Host check):
+  - `GET /lobby` → `index.html`; `GET /lobby/<file>` → the page's own JS/CSS (bundled with SwiftPM
+    `resources: [.copy("LobbyWeb")]` under `Sources/AgentHuddle/LobbyWeb/`).
+  - `GET /lobby/pack/<path>` → files from the lobby pack. **Must support HTTP Range requests
+    (206 Partial Content) and send `Content-Length`, `Accept-Ranges: bytes` and the right
+    `Content-Type`**: WebKit will not play or loop mp4 without them. Stream from disk in chunks; do
+    not load whole files into memory. Reject any path that escapes the pack folder.
+  - `GET /lobby/manifest` → the normalised manifest as JSON.
+  - `GET /lobby/state` → `{ "slots": { "<slotId>": {"character","state"} | null }, "sessions":
+    [...], "music": {"playing": bool}, "overflow": [...] }` from the director. The page polls it
+    once a second while visible.
+  - `POST /lobby/decide` → same body as `/debug/decide`, but available in normal mode ONLY with the
+    header `X-Huddle-Token: <token>`; the token is random per launch and is written into
+    `index.html` when it is served. Requests whose `Origin` is exactly this server's own origin
+    are allowed on `/lobby/*`; every other `Origin` stays rejected with 403 everywhere.
+- **JavaScript** (`LobbyWeb/`, no build step, no frameworks, no CDN): `camera.js` (pure pan/zoom
+  functions), `slots.js` (video elements, feather mask, loop crossfade, state switching),
+  `overlay.js` (chips, cards, toolbar), `main.js`. A page `GET /lobby/selftest` runs assertions on
+  the pure functions and prints PASS/FAIL lines.
+- **Swift, app**: `Sources/AgentHuddle/Lobby/LobbyWindowController.swift` only: a resizable window
+  with a `WKWebView` pointed at `http://127.0.0.1:<port>/lobby`, opened from the menu bar.
+
+Web specifics:
+
+- World = one absolutely positioned `div` sized to `worldSize`, moved with a single CSS
+  `transform: translate() scale()`. Plate = `<img>`. Each slot = a `div` at its `rect` holding two
+  stacked muted, `playsinline` `<video>` elements (for the crossfade) with `-webkit-mask-image`
+  gradients for the soft edge; `sourceRect` is applied by sizing and offsetting the video inside
+  the clipped slot.
+- Camera input: wheel and two-finger scroll pan, pinch (`ctrlKey` wheel) and Command+wheel zoom
+  about the pointer, drag pans, double-click focuses, Escape and `0` fit, arrows and `+`/`-`.
+  Animate focus with `requestAnimationFrame`, 0.35 s ease-in-out. Honour `prefers-reduced-motion`.
+- Pause videos whose slot is off-screen and all videos when `document.hidden`.
+- Overlay controls are HTML with a glass look (`backdrop-filter`), dark, matching the widget.
+  Native Liquid Glass panels over the web view are a later option, not part of this build.
+
+Development and verification (replaces the native snapshot):
+
+- Run a second copy for development so the user's real widget is untouched and no Keychain prompt
+  appears: `HUDDLE_PORT=47822 HUDDLE_DEBUG=1 HUDDLE_LOBBY_PACK="$PWD/lobby-dev" .build/debug/AgentHuddle --headless`.
+  If `--headless` still touches the Keychain, fix that first (headless must not create Spotify objects).
+- Look at your own work in the browser tools: open `http://127.0.0.1:47822/lobby`, take
+  screenshots at fit zoom and focused on each slot, read the console for errors, and open
+  `/lobby/selftest`. `POST /debug/lobby` (debug only) still sets fake slot states for checking.
+- Report clip playback as seen (do the videos actually advance and loop), not as assumed.
+
+Milestones, restated for web: (1) manifest + director in Swift with checks; (2) routes including
+Range support, dev pack script, page with plate and camera; (3) slots playing with feather,
+crossfade, state switching; (4) live state; (5) overlay with cards and `/lobby/decide`;
+(6) close-ups and zoom clips; then the `WKWebView` window and menu item.
+
 ## How the picture is made (decided, proven on 2026-11-15/16)
 
 Art is pre-generated, not drawn by code:
