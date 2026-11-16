@@ -1,0 +1,63 @@
+# Clip batch 02 — the last free hours (window closes 2026-11-16 15:01 EAT)
+
+Read first: `AGENTS.md`, `assets-lab/00-approved/CAST.md`, `docs/CLIP-BATCH-01.md` (settings and
+seating) and the revised T3/T4 rules in `docs/CODEX-ASSET-LAB.md`. Do not start over; build on the
+files already in `assets-lab/T3-slots/` and `assets-lab/T4-clips/`.
+
+## Review of batch 01 (architect's verdict; this overrides the earlier pass/fail notes)
+
+Loop match measured on every clip (first vs last frame, 1.0 = identical): 0.96-0.99. All usable.
+
+| Clip | Verdict |
+|---|---|
+| `claude-desk_typing`, `claude-desk_wave`, `claude-desk_doze` | Keep. Good. |
+| `codex-desk_wave` | Keep. |
+| `codex-desk_typing` | Redo: the monitors turned white. |
+| `dj_point`, `dj_hype`, `dj_idle`, `dj_nod` | Motion is good. Redo from a home still without the sleeve mark. |
+| `claude-bed_sleep` | Keep. |
+| `claude-desk_exit`, `claude-desk_enter` | Usable idea, but Claude grows much larger than his seated size while walking. Redo once with "stays the same size as when seated". |
+| `stylish_idle` | Good motion and likeness, but it was generated as a close-up, not the wide frame. Keep as a close-up (see section B). |
+| `claude_typing_zoom` | Not a crop of the wide frame, but the character looks far better this close. This is why section B exists. |
+
+Do NOT reject a clip because the room differs slightly from the source plate or from another clip.
+Reject only for: wrong outfit or colours, camera moving during the clip, objects changing during the
+clip (like the white monitors), extra marks or text, a character changing size.
+Keep every file either way and write the verdict in `LOG.md`.
+
+## A. Wide frame (full warehouse, the settings from batch 01)
+
+1. DJ home still without any sleeve mark (2 candidates), then `idle`, `nod`, `point`, `hype`.
+2. Sofa group home still: Cheeky, Laid-back and Curious seated on the sunken sofa (3 candidates;
+   if three robots in one image keeps failing, do two: Cheeky and Curious). Then `idle` and `bob`.
+3. `codex-desk_typing` again: monitors must look the same in every frame.
+4. `claude-desk_exit` and `claude-desk_enter` once more, same size as seated.
+
+## B. Close-ups (new: one locked camera per zone, character fills about half the frame height)
+
+In the wide frame a robot is under 100 pixels tall. Close-ups are how the app will show a character
+properly. Each close-up is its own fixed camera; it does not have to be a crop of the wide frame,
+but it must be clearly the same warehouse (same furniture, lighting, rainy windows).
+
+For each zone: one home still (2 candidates, 16:9, 2k), then the clips, home still as start and end.
+
+| Zone | Character | Clips |
+|---|---|---|
+| Booth close-up | DJ at the decks, waist up | `idle`, `nod`, `point`, `hype` |
+| Desk close-up | Claude (reuse the look of `T4_claude_typing_zoom_v01`) | `typing`, `wave`, `doze` |
+| Desk close-up | Codex | `typing`, `wave` |
+| Sofa close-up | Cheeky, Laid-back, Curious | `idle`, `bob` |
+| Bed close-up | Claude asleep | `sleep` |
+| Standing close-up | Stylish (reuse `T4_stylish_idle_v01` framing) | `idle` (second candidate) |
+
+Name close-ups `T4_<character>-<zone>-close_<state>_vNN.mp4`.
+
+## C. With time left
+
+Second candidates for section A, then section B, in the same order.
+
+## Order and pace
+
+Section B first (booth, then Claude desk, then sofa), then section A, then C. One video at a time.
+Free unlimited only (`use_unlim=true`); never credits; if the allowance has ended, stop and say so.
+After about 12 clips or when replies slow down, update `assets-lab/NOTES.md` and
+`assets-lab/REPORT.md` (what is done, what is next in this file) and hand over to a new chat.
