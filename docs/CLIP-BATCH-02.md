@@ -51,13 +51,28 @@ For each zone: one home still (2 candidates, 16:9, 2k), then the clips, home sti
 
 Name close-ups `T4_<character>-<zone>-close_<state>_vNN.mp4`.
 
+## D. Zoom transitions (the "lobby" idea: the view pushes in on a robot, then pulls back out)
+
+The user wants to move around the warehouse like a lobby and have actions zoom in. Test whether the
+video model can make the camera move between two fixed views:
+
+- `zoom-in`: start frame = the wide frame with the character at home, end frame = that zone's
+  close-up home still. 3-4 s, one smooth push-in, nothing else moves much.
+- `zoom-out`: the reverse (start = close-up, end = wide).
+
+Do this for the booth (DJ) and the Claude desk as soon as their close-up stills exist, before the
+rest of section B's clips. Name them `T4_<character>-<zone>_zoom-in_v01.mp4` / `_zoom-out_v01.mp4`.
+This is the one place a moving camera is wanted. Note in the log whether the room stays the same
+room during the move or morphs.
+
 ## C. With time left
 
 Second candidates for section A, then section B, in the same order.
 
 ## Order and pace
 
-Section B first (booth, then Claude desk, then sofa), then section A, then C. One video at a time.
+Section B first (booth, then Claude desk, then sofa), with section D's zooms for a zone right after
+that zone's close-up still; then section A, then C. One video at a time.
 Free unlimited only (`use_unlim=true`); never credits; if the allowance has ended, stop and say so.
 After about 12 clips or when replies slow down, update `assets-lab/NOTES.md` and
 `assets-lab/REPORT.md` (what is done, what is next in this file) and hand over to a new chat.
