@@ -16,3 +16,6 @@ assets-lab/*
 assets-lab/T*/*
 !assets-lab/T*/picked/
 !assets-lab/T*/LOG.md
+
+# lobby development pack built from probe clips
+lobby-dev/

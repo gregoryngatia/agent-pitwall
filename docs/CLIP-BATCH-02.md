@@ -65,14 +65,33 @@ rest of section B's clips. Name them `T4_<character>-<zone>_zoom-in_v01.mp4` / `
 This is the one place a moving camera is wanted. Note in the log whether the room stays the same
 room during the move or morphs.
 
+## E. Quality for zooming anywhere (the user will pan and zoom freely, like a game lobby)
+
+720p clips go soft when zoomed. Four short tests, each only if covered by free unlimited:
+
+1. `truecrop`: crop the Claude desk region out of the wide home still (16:9, about one third of
+   the frame width, Claude centred), scale that crop to 1280x720, and use it as BOTH start and end
+   frame for `typing` with a locked camera. The clip must keep exactly that framing; it is not a
+   new camera angle. Save the crop rectangle (x, y, w, h in the wide still's pixels) in the log.
+   Name `T4_claude-desk_typing_truecrop_v01.mp4`. This is the most important test in this section:
+   if it works, every robot gets about 3x the detail and still sits exactly in the wide room.
+2. Resolution: list which start+end-frame video models and which resolutions above 720p (1080p or
+   more) are covered by unlimited. If any is, redo `claude-desk_typing` wide at that resolution.
+3. Upscale: list which image and video upscalers are covered. Upscale the wide empty warehouse to
+   the largest covered size (aim for 5000+ pixels wide) and save it as
+   `assets-lab/T2-rooms/candidates/T2_warehouse_plate_upscaled_v01.png`. If a video upscaler is
+   covered, upscale `T4_claude-desk_typing_v01.mp4` once.
+4. 3D probe: if image-to-3D is covered, make one 3D model of the DJ from his master still and save
+   the model file and a preview image under `assets-lab/T8-3d/candidates/`. One attempt only.
+
 ## C. With time left
 
 Second candidates for section A, then section B, in the same order.
 
 ## Order and pace
 
-Section B first (booth, then Claude desk, then sofa), with section D's zooms for a zone right after
-that zone's close-up still; then section A, then C. One video at a time.
+Start with section E (all four tests, in order), then section B (booth, then Claude desk, then
+sofa) with section D's zooms for a zone right after that zone's close-up still; then A, then C. One video at a time.
 Free unlimited only (`use_unlim=true`); never credits; if the allowance has ended, stop and say so.
 After about 12 clips or when replies slow down, update `assets-lab/NOTES.md` and
 `assets-lab/REPORT.md` (what is done, what is next in this file) and hand over to a new chat.
