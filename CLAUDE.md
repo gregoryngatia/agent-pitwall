@@ -3,6 +3,9 @@
 Floating macOS widget that lists running Claude Code sessions and answers their permission prompts.
 The contract is `docs/SPEC.md`; read it before changing code. If it is wrong, say so; do not diverge silently.
 
+**Taking over as architect? Read `docs/HANDOVER.md` first**: current state, how to judge work on
+this project, what to do next, and the working recipes.
+
 ## Roles
 
 - If the main session runs on Fable or Opus, it is architect and orchestrator: it writes specs and
