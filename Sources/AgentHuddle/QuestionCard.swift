@@ -15,17 +15,17 @@ struct QuestionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(questions.enumerated()), id: \.offset) { qi, q in
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 5) {
                     Text(q.text).font(Theme.body.weight(.semibold)).foregroundColor(.white)
                     if !hasMulti { ForEach(Array(q.options.enumerated()), id: \.offset) { option(qi, q, $0, $1) } }
                 }
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 if !hasMulti {
                     PillButton(label: "Send", prominent: true, help: "Send your answers for \(title)") { send() }
                         .disabled(!ui.armed.contains(id) || !questions.indices.allSatisfy { chosen[$0] != nil })
                 }
-                PillButton(label: "In app", help: "Answer for \(title) in the Claude app instead") { store.passthrough(id: id) }
+                PillButton(label: "In app", quiet: true, help: "Answer for \(title) in the Claude app instead") { store.passthrough(id: id) }
             }
         }
         .id(id)
@@ -44,15 +44,17 @@ struct QuestionCard: View {
         let on = chosen[qi] == oi
         return Button { ui.chosen[id, default: [:]][qi] = oi } label: {
             HStack(alignment: .top, spacing: 6) {
-                Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundColor(on ? Theme.accent : Theme.dim)
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundColor(on ? Theme.accent : Theme.dim)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(o.label).font(Theme.body).foregroundColor(.white)
-                    if !o.description.isEmpty { Text(o.description).font(.system(size: 10)).foregroundColor(Theme.dim).lineLimit(2) }
+                    if !o.description.isEmpty { Text(o.description).font(Theme.caption).foregroundColor(Theme.dim).lineLimit(2) }
                 }
                 Spacer(minLength: 0)
             }
-            .padding(6).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 6).fill(on ? Theme.accent.opacity(0.15) : Theme.raised))
+            .padding(.horizontal, 8).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Theme.insetRadius, style: .continuous).fill(on ? Theme.accent.opacity(0.15) : Theme.inset))
+            .overlay(RoundedRectangle(cornerRadius: Theme.insetRadius, style: .continuous).strokeBorder(on ? Theme.accent.opacity(0.6) : Color.clear, lineWidth: 1))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(o.label) for \(q.text)")

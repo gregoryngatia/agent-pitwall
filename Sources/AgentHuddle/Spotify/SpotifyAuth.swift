@@ -49,6 +49,7 @@ final class SpotifyAuth: ObservableObject {
 
     init(port: UInt16) {
         self.port = port
+        if HuddleServer.envDebug { checking = false; return }   // debug copies never touch the Keychain (it would prompt the user)
         let gen = generation
         Task { [weak self] in
             let r = await Self.offMain { Self.keychainRead() }

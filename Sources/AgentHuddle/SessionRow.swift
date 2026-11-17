@@ -18,12 +18,13 @@ struct SessionRow: View {
             header
             if let p = session.progress, p.total > 0 {
                 HStack(spacing: 6) {
-                    ProgressView(value: Double(p.done), total: Double(p.total)).tint(Theme.accent)
-                    Text("\(p.done)/\(p.total)").font(Theme.body).foregroundColor(Theme.dim)
+                    SlimProgress(value: Double(p.done) / Double(p.total))
+                    Text("\(p.done)/\(p.total)").font(Theme.caption).foregroundColor(Theme.dim)
+                        .accessibilityLabel("\(p.done) of \(p.total) steps done")
                 }
             }
             if expanded {
-                if let p = session.prompt { Text(p).font(.system(size: 10)).foregroundColor(Theme.dim).lineLimit(3) }
+                if let p = session.prompt { Text(p).font(Theme.caption).foregroundColor(Theme.dim).lineLimit(3) }
                 steps
             }
             switch session.pending {
@@ -34,7 +35,7 @@ struct SessionRow: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(session.pending == nil ? Theme.raised : Theme.accent.opacity(0.12)))
+        .rowSurface(hovered: ui.hovered == session.id, attention: session.pending != nil)
         .opacity(session.status == .ended ? 0.5 : 1)
         .onHover { inside in
             if inside { ui.hovered = session.id } else if ui.hovered == session.id { ui.hovered = nil }
@@ -43,15 +44,21 @@ struct SessionRow: View {
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             RobotAvatar(session: session, tint: Theme.avatars[session.colorIndex % 6]) {
                 ui.hopAt[session.id] = Date()
                 toggle()
             }
+            .overlay(alignment: .bottomTrailing) {
+                Circle().fill(Theme.statusColor(session.status)).frame(width: 9, height: 9)
+                    .overlay(Circle().strokeBorder(Theme.card, lineWidth: 1.5))
+                    .offset(x: 3, y: 3).allowsHitTesting(false)
+            }
+            .padding(.trailing, 2)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Text(session.title).font(Theme.title).foregroundColor(.white).lineLimit(1)
-                    if !tag.isEmpty { Text(tag).font(.system(size: 9)).padding(.horizontal, 4).background(Capsule().fill(Theme.raised)).foregroundColor(Theme.dim) }
+                    if !tag.isEmpty { Text(tag).font(Theme.caption).padding(.horizontal, 5).background(Capsule().fill(Theme.raised)).foregroundColor(Theme.dim) }
                 }
                 activity
             }
@@ -75,8 +82,8 @@ struct SessionRow: View {
 
     @ViewBuilder private var activity: some View {
         switch session.pending {
-        case .permission: Text("needs permission").font(Theme.body).foregroundColor(Theme.accent)
-        case .question: Text("asks a question").font(Theme.body).foregroundColor(Theme.accent)
+        case .permission: Text("needs permission").font(Theme.body).foregroundColor(Theme.attention)
+        case .question: Text("asks a question").font(Theme.body).foregroundColor(Theme.attention)
         case nil: Text(session.activity.isEmpty ? session.status.rawValue : session.activity)
                 .font(Theme.body).foregroundColor(Theme.dim).lineLimit(1)
         }
@@ -103,15 +110,28 @@ struct SessionRow: View {
             c.queryItems = [URLQueryItem(name: "session", value: session.id)]
             if let u = c.url { ws.open(u); return }
         case .desktop:
-            if let u = ws.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") {
-                ws.openApplication(at: u, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-                    if error != nil { DispatchQueue.main.async { revealFolder() } }
+            // Open the exact chat through the desktop app's own link; the lookup reads a few JSON files, so off the main thread.
+            let id = session.id, cwd = session.cwd
+            DispatchQueue.global(qos: .userInitiated).async {
+                let chat = DesktopLink.url(cliSessionId: id, cwd: cwd)
+                DispatchQueue.main.async {
+                    if let chat, ws.open(chat) { return }
+                    openDesktopApp()
                 }
-                return
             }
+            return
         default: break
         }
         revealFolder()
+    }
+
+    /// Fallback when the exact chat is unknown: just bring the Claude app forward (the folder if it is not installed).
+    private func openDesktopApp() {
+        let ws = NSWorkspace.shared
+        guard let u = ws.urlForApplication(withBundleIdentifier: "com.anthropic.claudefordesktop") else { revealFolder(); return }
+        ws.openApplication(at: u, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            if error != nil { DispatchQueue.main.async { revealFolder() } }
+        }
     }
 
     /// Opens cwd in Finder only if it is an existing directory that is not an app bundle.

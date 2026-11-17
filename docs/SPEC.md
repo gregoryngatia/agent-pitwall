@@ -135,6 +135,25 @@ Question: text, header, options [label, description], multiSelect
 - Dismiss hides the row until that session's next UserPromptSubmit.
 - Every button needs an accessibility label.
 
+### Presence (fade, wake, hotkey) — decided 2026-11-17
+
+The panel must not cover the screen when it is not needed. Logic is the pure `PresenceModel`
+(`HuddleCore/Presence.swift`, checked in huddle-check); `Sources/AgentHuddle/Presence.swift` applies it.
+- Setting `idleMode` = off | dim | hidden (UserDefaults `idleMode`, default dim). Faded alpha: dim 0.18, hidden 0.
+- AWAKE (alpha 1, interactive) when any of: idleMode off; a session has a pending permission or question;
+  the user is typing in the panel (key window with a text editor); the pointer has rested inside the panel
+  for 0.4 s (stays awake while inside); or within 4 s after the last of these.
+- Session status changes, tool activity and new sessions NEVER wake the panel (PreToolUse fires constantly).
+  Do not "fix" fading by adding wake-ups for them.
+- FADED = fade out 0.5 s, `ignoresMouseEvents = true` (click-through); hover is detected by polling
+  `NSEvent.mouseLocation` every 0.1 s (no permission needed). Fade in 0.2 s. Reduce Motion: instant.
+- Global hotkey Control+Option+H (Carbon `RegisterEventHotKey`; also the first menu item): faded -> wake;
+  awake -> user-hide (`orderOut`); user-hidden -> show awake.
+- User-hidden + a pending request: the panel shows awake, and hides again 3 s after nothing is pending.
+  A held request blocks a Claude session for up to 540 s, so it must never stay hidden.
+- Debug only: `GET /state` has a `presence` object; `POST /debug/presence` `{"pointerInside":bool|null}` or
+  `{"action":"hotkey"}`; `HUDDLE_IDLE_MODE` overrides the mode. Debug copies skip the Keychain read.
+
 ### DJ robot
 
 - Last row of the panel (below all sessions, also when there are none); menu bar toggle "Hide/Show DJ Robot" (UserDefaults `djEnabled`, default shown).

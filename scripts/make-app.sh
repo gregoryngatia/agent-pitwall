@@ -12,6 +12,11 @@ APP="dist/AgentHuddle.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp "$BIN_DIR/AgentHuddle" "$APP/Contents/MacOS/AgentHuddle"
+# SwiftPM resource bundle (the lobby page); main.swift looks for it in Contents/Resources.
+if [ -d "$BIN_DIR/AgentHuddle_AgentHuddle.bundle" ]; then
+  mkdir -p "$APP/Contents/Resources"
+  cp -R "$BIN_DIR/AgentHuddle_AgentHuddle.bundle" "$APP/Contents/Resources/"
+fi
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>

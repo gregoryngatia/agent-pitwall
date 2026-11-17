@@ -9,6 +9,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let ui: UIState
     private let panel: NSPanel
+    private let presence: PresenceController
+    private let fadeItem = NSMenuItem(title: "Fade when idle", action: nil, keyEquivalent: "")
     private var bag: AnyCancellable?
     private var loginFailed = false
     private let toggleItem = NSMenuItem(title: "", action: #selector(togglePanel), keyEquivalent: "")
@@ -17,13 +19,22 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let loginItem = NSMenuItem(title: "Launch at Login", action: #selector(toggleLogin), keyEquivalent: "")
     private var isBundled: Bool { Bundle.main.bundleIdentifier != nil }
 
-    init(store: SessionStore, ui: UIState, panel: NSPanel) {
+    init(store: SessionStore, ui: UIState, panel: NSPanel, presence: PresenceController) {
         self.ui = ui
+        self.presence = presence
         self.panel = panel
         super.init()
         let menu = NSMenu()
         menu.delegate = self
         for i in [toggleItem, soundItem, djItem, loginItem] { i.target = self; menu.addItem(i) }
+        let fade = NSMenu()
+        for (i, m) in IdleMode.allCases.enumerated() {
+            let it = NSMenuItem(title: m.rawValue.capitalized, action: #selector(setIdleMode(_:)), keyEquivalent: "")
+            it.target = self; it.tag = i
+            fade.addItem(it)
+        }
+        fadeItem.submenu = fade
+        menu.addItem(fadeItem)
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Quit Agent Huddle", action: #selector(quit), keyEquivalent: "")
         quit.target = self
@@ -63,7 +74,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        toggleItem.title = panel.isVisible ? "Hide Agent Huddle" : "Show Agent Huddle"
+        toggleItem.title = presence.hotkeyOK ? (presence.willHide ? "Hide Agent Huddle  ⌃⌥H" : "Show Agent Huddle  ⌃⌥H")
+                                             : "Show/Hide Agent Huddle (shortcut unavailable)"
+        for it in fadeItem.submenu?.items ?? [] { it.state = IdleMode.allCases[it.tag] == ui.idleMode ? .on : .off }
         soundItem.state = ui.soundEnabled ? .on : .off
         djItem.title = ui.djEnabled ? "Hide DJ Robot" : "Show DJ Robot"
         if !isBundled {
@@ -79,10 +92,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
     }
 
-    @objc private func togglePanel() {
-        if panel.isVisible { panel.orderOut(nil) } else { panel.orderFrontRegardless() }
-        ui.panelVisible = panel.isVisible
-    }
+    @objc private func togglePanel() { presence.toggle() }
+
+    @objc private func setIdleMode(_ sender: NSMenuItem) { ui.idleMode = IdleMode.allCases[sender.tag] }
 
     @objc private func toggleDJ() { ui.djEnabled.toggle() }
 

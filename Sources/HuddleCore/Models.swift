@@ -79,6 +79,15 @@ public struct Session: Identifiable, Codable, Equatable {
     public var dismissed: Bool
     public var colorIndex: Int
     public var lastEventAt: Date
+
+    public init(id: String, cwd: String = "/tmp", title: String = "", prompt: String? = nil, entrypoint: Entrypoint = .cli, pid: Int? = nil,
+                status: Status = .idle, activity: String = "", steps: [Step] = [], progress: Progress? = nil, subagents: Int = 0,
+                pending: Pending? = nil, pendingSince: Date? = nil, dismissed: Bool = false, colorIndex: Int = 0, lastEventAt: Date = Date()) {
+        self.id = id; self.cwd = cwd; self.title = title; self.prompt = prompt; self.entrypoint = entrypoint; self.pid = pid
+        self.status = status; self.activity = activity; self.steps = steps; self.progress = progress; self.subagents = subagents
+        self.pending = pending; self.pendingSince = pendingSince; self.dismissed = dismissed; self.colorIndex = colorIndex
+        self.lastEventAt = lastEventAt
+    }
 }
 
 /// Loosely typed JSON, used for `tool_input`.

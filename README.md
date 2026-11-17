@@ -27,9 +27,18 @@ The server listens on `127.0.0.1:47821`. Set `HUDDLE_PORT` to use another port. 
 
 `scripts/make-app.sh` builds `dist/AgentHuddle.app`, which you can launch with `open dist/AgentHuddle.app` or drag to Applications.
 
+## Using it every day
+
+- **Start it:** open Agent Huddle from `/Applications` (Spotlight: Cmd+Space, type "Agent Huddle"). It has no Dock icon; look for the robot in the menu bar. To start it with your Mac, use the menu bar item "Launch at Login" (or run `/Applications/AgentHuddle.app/Contents/MacOS/AgentHuddle --login-item on`, `off` or `status`). It is on for the copy in `/Applications`.
+- **Show or hide it:** press **Control+Option+H** from anywhere, or use the first item in the menu bar menu. If the panel is faded, the shortcut wakes it; if it is showing, the shortcut hides it; if it is hidden, it shows it.
+- **It gets out of your way:** after a few seconds with nothing needing you, the panel fades (Dim, about 18% opacity) and lets clicks pass through to whatever is underneath, so you can read behind it. Rest the pointer on it for half a second to wake it. It also stays awake while you type in the DJ search box. Change this in the menu: "Fade when idle" > Off / Dim / Hidden.
+- **It never misses a prompt:** when a session needs a permission or an answer, the panel wakes (and appears, even if you hid it) and stays until you answer, then hides again a few seconds later if you had hidden it. Status changes and tool activity do not wake it, on purpose.
+- **Quit:** the power button in the panel header, or "Quit Agent Huddle" in the menu bar menu.
+- **After rebuilding the app,** macOS asks for your Mac login password again (Keychain, for the Spotify login). Choose Always Allow. To install a rebuilt copy: quit the widget, then `scripts/make-app.sh`, then replace `/Applications/AgentHuddle.app` with `dist/AgentHuddle.app` (delete the old one first, or Finder's Replace), then `open /Applications/AgentHuddle.app`.
+
 ## Menu bar, sound, launch at login
 
-- A robot icon in the menu bar shows a count when sessions are waiting on you. Its menu has Show/Hide Agent Huddle, Sound, Launch at Login and Quit.
+- A robot icon in the menu bar shows a count when sessions are waiting on you. Its menu has Show/Hide Agent Huddle (Control+Option+H), Fade when idle, Sound, Hide/Show DJ Robot, Launch at Login and Quit.
 - Sound: a short system sound plays when a session starts waiting for a permission or answer. Toggle it with the speaker button in the panel header or the menu item; the choice is remembered.
 - Launch at Login is off by default and is never enabled automatically. Run the .app from a permanent place such as /Applications before turning it on, because the login item points at the app's location. It is disabled when running the plain `swift run` binary.
 - Each session has a small robot avatar. Its face shows the status (working, needs permission, asking, idle, ended), its eyes follow the pointer, and clicking it expands the row. Animation pauses when the panel is collapsed or hidden and respects Reduce Motion.
@@ -104,7 +113,17 @@ claude plugin uninstall agent-huddle@agent-huddle-local
 
 ## Known limits
 
-- Jump to session focuses the exact session only for VS Code. For the Claude desktop app it brings the app forward. For terminal sessions it opens the session's folder.
+- Jump to session opens the exact chat in the Claude desktop app (through its own `claude://` link, found from the app's per-chat records) and the exact session in VS Code. If the desktop app's record for that chat is out of date (it is rewritten when a turn ends) and several chats share the folder, it only brings the app forward rather than risk the wrong chat. For terminal sessions it opens the session's folder.
 - The step counter appears when a session tracks its plan with a task list tool.
 - Permission approval and question answering were verified against a live Claude desktop session on 2026-11-15 (allow, deny and single-select answer paths); the 'In app' hand-back, the jump arrow, VS Code and terminal sessions have not been tested live.
 - Launch at login uses `SMAppService`, so it works only from the .app bundle and the login item points at the app's current location; enable it from a copy kept somewhere permanent such as /Applications.
+
+## Lobby (web page, in progress)
+
+`scripts/make-lobby-dev-pack.sh` builds `lobby-dev/` from the probe clips. Develop against a second copy so the real widget is untouched:
+
+```bash
+HUDDLE_PORT=47822 HUDDLE_DEBUG=1 HUDDLE_LOBBY_PACK="$PWD/lobby-dev" HUDDLE_LOBBY_WEB="$PWD/Sources/AgentHuddle/LobbyWeb" .build/debug/AgentHuddle --headless
+```
+
+Then open `http://127.0.0.1:47822/lobby` (and `/lobby/selftest`). `POST /debug/lobby {"slot":"booth","state":"hype","character":"dj"}` forces a slot's state.

@@ -171,7 +171,7 @@ struct DJRobotRow: View {
             }
         }
         .padding(10)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.raised))
+        .rowSurface()
         .padding([.horizontal, .bottom], 10)
         .onAppear {
             dj.context = { context() }
@@ -203,7 +203,7 @@ struct DJRobotRow: View {
             FieldView(placeholder: "Client ID", label: "Spotify Client ID", text: Binding(get: { dj.clientIDText }, set: { dj.clientIDText = $0 }),
                       onSubmit: { dj.connect() }, onCancel: { dj.close() })
                 .frame(height: 22).padding(.horizontal, 6)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)))
+                .background(RoundedRectangle(cornerRadius: Theme.insetRadius, style: .continuous).fill(Theme.inset))
             HStack {
                 PillButton(label: "Connect Spotify", prominent: true, help: "Connect Spotify in your browser") { dj.connect() }
                 Spacer()
@@ -224,7 +224,7 @@ struct DJRobotRow: View {
             FieldView(placeholder: "song or artist…", label: "Search Spotify for a song or artist", text: Binding(get: { dj.query }, set: { dj.query = $0 }),
                       onSubmit: { dj.search() }, onCancel: { dj.close() })
                 .frame(height: 22).padding(.horizontal, 6)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.35)))
+                .background(RoundedRectangle(cornerRadius: Theme.insetRadius, style: .continuous).fill(Theme.inset))
             if dj.busy { Text("Searching…").font(Theme.body).foregroundColor(Theme.dim) }
             else if dj.searched && dj.results.isEmpty { Text("Nothing found").font(Theme.body).foregroundColor(Theme.dim) }
             ForEach(dj.results) { t in
@@ -255,7 +255,7 @@ struct DJRobotRow: View {
 /// Rounded bubble with a small tail on the left, pointing at the robot.
 struct BubbleShape: Shape {
     func path(in r: CGRect) -> Path {
-        var p = Path(roundedRect: CGRect(x: r.minX + 5, y: r.minY, width: r.width - 5, height: r.height), cornerRadius: 9)
+        var p = Path(roundedRect: CGRect(x: r.minX + 5, y: r.minY, width: r.width - 5, height: r.height), cornerRadius: 10)
         p.move(to: CGPoint(x: r.minX + 6, y: r.midY - 4))
         p.addLine(to: CGPoint(x: r.minX, y: r.midY))
         p.addLine(to: CGPoint(x: r.minX + 6, y: r.midY + 4))
@@ -283,7 +283,7 @@ struct DJRobotView: View {
 
     private func canvas(_ t: Double?) -> some View {
         Canvas { gc, size in Self.draw(&gc, size: size, t: t) }
-            .background(RoundedRectangle(cornerRadius: 8).fill(spotifyGreen))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(spotifyGreen))
     }
 
     /// Same drawing language as RobotAvatar (28-unit grid, white head, dark ink face), plus headphones.

@@ -17,6 +17,7 @@ let package = Package(
         .executableTarget(
             name: "AgentHuddle",
             dependencies: ["HuddleCore"],
+            resources: [.copy("LobbyWeb")],
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .executableTarget(

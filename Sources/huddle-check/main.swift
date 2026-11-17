@@ -513,6 +513,62 @@ check("question answer JSON echoes questions and answers",
     check("disconnected client → pending cancelled, status working",
           await waitUntil({ store.sessions.first { $0.id == "net-1" }?.pending == nil && store.sessions.first { $0.id == "net-1" }?.status == .working }))
 
+    server.debugPostHandlers["/debug/echo"] = { b in (200, b) }
+    let echo = await send("POST", "/debug/echo", body: Data(#"{"a":1}"#.utf8))
+    check("debug POST handler runs when debug is on", echo.0 == 200 && sameJSON(echo.1, ["a": 1]))
+    // lobby routes: a pack with a 1000-byte clip, a web folder with an index
+    let lroot = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("lobby-srv-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: lroot.appendingPathComponent("pack/clips"), withIntermediateDirectories: true)
+    try? FileManager.default.createDirectory(at: lroot.appendingPathComponent("web"), withIntermediateDirectories: true)
+    try? Data("<html>lobby</html>".utf8).write(to: lroot.appendingPathComponent("web/index.html"))
+    try? Data((0..<1000).map { UInt8($0 % 251) }).write(to: lroot.appendingPathComponent("pack/clips/a.mp4"))
+    try? Data(count: 5).write(to: lroot.appendingPathComponent("pack/plate.png"))
+    try? Data(#"{"version":1,"plate":"plate.png","worldSize":[100,50],"slots":[{"id":"desk-1","kind":"desk","rect":[0,0,50,50]}],"clips":[{"slot":"desk-1","character":"claude","state":"typing","file":"clips/a.mp4"},{"slot":"desk-1","character":"claude","state":"idle","file":"clips/gone.mp4"}]}"#.utf8).write(to: lroot.appendingPathComponent("pack/lobby.json"))
+    server.configureLobby(web: lroot.appendingPathComponent("web"), pack: lroot.appendingPathComponent("pack"))
+    let lh = "Host: 127.0.0.1:\(port)\r\n"
+    let idx = await send("GET", "/lobby")
+    check("GET /lobby serves index.html", idx.0 == 200 && String(decoding: idx.1, as: UTF8.self).contains("lobby"))
+    let lm = await send("GET", "/lobby/manifest")
+    check("GET /lobby/manifest is normalised and drops the missing clip", lm.0 == 200 && String(decoding: lm.1, as: UTF8.self).contains("a.mp4") && !String(decoding: lm.1, as: UTF8.self).contains("gone.mp4"))
+    let r206 = await raw(port, ["GET /lobby/pack/clips/a.mp4 HTTP/1.1\r\n\(lh)Range: bytes=10-19\r\n\r\n"])
+    check("pack file Range → 206 with Content-Range, Content-Length, Accept-Ranges, video/mp4",
+          r206.1.hasPrefix("HTTP/1.1 206") && r206.1.contains("Content-Range: bytes 10-19/1000") && r206.1.contains("Content-Length: 10") && r206.1.contains("Accept-Ranges: bytes") && r206.1.contains("Content-Type: video/mp4"))
+    let full = await send("GET", "/lobby/pack/clips/a.mp4")
+    check("pack file without Range → 200 whole file", full.0 == 200 && full.1.count == 1000)
+    check("unsatisfiable Range → 416", (await raw(port, ["GET /lobby/pack/clips/a.mp4 HTTP/1.1\r\n\(lh)Range: bytes=5000-\r\n\r\n"])).1.hasPrefix("HTTP/1.1 416"))
+    let t1 = await send("GET", "/lobby/pack/%2e%2e/web/index.html"), t2 = await send("GET", "/lobby/pack/../web/index.html")
+    check("pack path traversal → 404", t1.0 == 404 && t2.0 == 404)
+    let lst = await send("GET", "/lobby/state")
+    check("/lobby/state lists every slot", lst.0 == 200 && String(decoding: lst.1, as: UTF8.self).contains("desk-1"))
+    check("/lobby with a foreign Origin → 403", (await raw(port, ["GET /lobby HTTP/1.1\r\n\(lh)Origin: http://evil.example\r\n\r\n"])).1.hasPrefix("HTTP/1.1 403"))
+    let o1 = await raw(port, ["GET /lobby HTTP/1.1\r\n\(lh)Origin: http://127.0.0.1:\(port)\r\n\r\n"])
+    let o2 = await raw(port, ["GET /state HTTP/1.1\r\n\(lh)Origin: http://127.0.0.1:\(port)\r\n\r\n"])
+    check("/lobby with its own Origin is allowed, other routes are not", o1.1.hasPrefix("HTTP/1.1 200") && o2.1.hasPrefix("HTTP/1.1 403"))
+    let dbg = await send("POST", "/debug/lobby", body: Data(#"{"slot":"desk-1","state":"wave","character":"claude"}"#.utf8))
+    check("/debug/lobby overrides a slot in /lobby/state", dbg.0 == 200 && String(decoding: dbg.1, as: UTF8.self).contains("wave"))
+    // /lobby/decide: token + origin rules
+    let body0 = #"{"id":"nope","action":"deny"}"#
+    func decideReq(_ hdr: String) -> String { "POST /lobby/decide HTTP/1.1\r\n\(lh)\(hdr)Content-Length: \(body0.utf8.count)\r\n\r\n\(body0)" }
+    let tk = server.lobbyToken
+    check("lobby token is long and random per server", tk.count >= 32 && tk != HuddleServer(store: store, port: 1, debug: false).lobbyToken)
+    check("/lobby/decide without a token → 403", (await raw(port, [decideReq("")])).1.hasPrefix("HTTP/1.1 403"))
+    check("/lobby/decide with a wrong token → 403", (await raw(port, [decideReq("X-Huddle-Token: wrong\r\n")])).1.hasPrefix("HTTP/1.1 403"))
+    check("/lobby/decide with a foreign Origin and the right token → 403", (await raw(port, [decideReq("X-Huddle-Token: \(tk)\r\nOrigin: http://evil.example\r\n")])).1.hasPrefix("HTTP/1.1 403"))
+    check("/lobby/decide with the right token and no Origin is accepted (unknown id → 404)", (await raw(port, [decideReq("X-Huddle-Token: \(tk)\r\n")])).1.hasPrefix("HTTP/1.1 404"))
+    check("/lobby/decide with the right token and its own Origin is accepted", (await raw(port, [decideReq("X-Huddle-Token: \(tk)\r\nOrigin: http://127.0.0.1:\(port)\r\n")])).1.hasPrefix("HTTP/1.1 404"))
+    let lt = Task { await hook("PermissionRequest", ["tool_name": "Bash"]) }
+    _ = await waitUntil({ store.sessions.first { $0.id == "net-1" }?.pending != nil })
+    let pend = store.sessions.first { $0.id == "net-1" }?.pending
+    let lobbyStJSON = String(decoding: (await send("GET", "/lobby/state")).1, as: UTF8.self)
+    check("/lobby/state carries the pending permission", lobbyStJSON.contains("\"type\":\"permission\"") && lobbyStJSON.contains(pend?.id ?? "?"))
+    let body1 = #"{"id":"\#(pend?.id ?? "")","action":"allow"}"#
+    let okR = await raw(port, ["POST /lobby/decide HTTP/1.1\r\n\(lh)X-Huddle-Token: \(tk)\r\nContent-Length: \(body1.utf8.count)\r\n\r\n\(body1)"])
+    let lr = await lt.value
+    check("/lobby/decide with the token resolves the held permission", okR.1.hasPrefix("HTTP/1.1 200") && lr.0 == 200 && String(decoding: lr.1, as: UTF8.self).contains("allow"))
+    try? Data("<meta content=\"__HUDDLE_TOKEN__\">".utf8).write(to: lroot.appendingPathComponent("web/index.html"))
+    let idx2 = String(decoding: (await send("GET", "/lobby")).1, as: UTF8.self)
+    check("the served index contains the real token, not the placeholder", idx2.contains(tk) && !idx2.contains("__HUDDLE_TOKEN__"))
+    try? FileManager.default.removeItem(at: lroot)
     server.stop()
 
     // debug off → 404; port in use → failure callback
@@ -525,6 +581,21 @@ check("question answer JSON echoes questions and answers",
     r.httpMethod = "POST"; r.httpBody = jsonData(["id": "x", "action": "allow"])
     let code = ((try? await URLSession.shared.data(for: r))?.1 as? HTTPURLResponse)?.statusCode
     check("/debug/decide → 404 when debug off", code == 404)
+    s2.debugPostHandlers["/debug/lobby"] = { _ in (200, Data()) }
+    var rl = URLRequest(url: URL(string: "http://127.0.0.1:\(port2)/debug/lobby")!)
+    rl.httpMethod = "POST"; rl.httpBody = Data("{}".utf8)
+    check("/debug/lobby → 404 when debug off", ((try? await URLSession.shared.data(for: rl))?.1 as? HTTPURLResponse)?.statusCode == 404)
+    var rp = URLRequest(url: URL(string: "http://127.0.0.1:\(port2)/debug/presence")!)
+    rp.httpMethod = "POST"; rp.httpBody = Data("{}".utf8)
+    s2.debugPostHandlers["/debug/presence"] = { _ in (200, Data()) }
+    check("/debug/presence → 404 when debug off", ((try? await URLSession.shared.data(for: rp))?.1 as? HTTPURLResponse)?.statusCode == 404)
+    let stNo = (try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port2)/state")!))?.0 ?? Data()
+    check("/state has no presence without a provider", !String(decoding: stNo, as: UTF8.self).contains("presence"))
+    s2.presenceProvider = { PresenceSnapshot(mode: "dim", awake: false, visible: true, alpha: 0.18, clickThrough: true, userHidden: false) }
+    let stYes = (try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port2)/state")!))?.0 ?? Data()
+    let pj = ((try? JSONSerialization.jsonObject(with: stYes)) as? [String: Any])?["presence"] as? [String: Any]
+    check("/state contains the presence object", pj?["mode"] as? String == "dim" && pj?["alpha"] as? Double == 0.18
+          && pj?["clickThrough"] as? Bool == true && pj?["awake"] as? Bool == false && pj?["userHidden"] as? Bool == false && pj?["visible"] as? Bool == true)
     var dupFailed = false
     HuddleServer(store: store, port: port2, debug: false).start(onFailure: { _ in dupFailed = true })
     check("port already in use → onFailure", await waitUntil({ dupFailed }))
@@ -608,10 +679,245 @@ check("question answer JSON echoes questions and answers",
     check("waiting agents get the waiting line", DJLines.waiting.contains(DJLines.pick(DJContext(waiting: 1, live: 1), previous: nil)))
 }
 
+// MARK: lobby
+
+func lobbyChecks() {
+    let good = """
+    {"version":1,"plate":"plate.png","worldSize":[2688,1512],"future":"ignored",
+     "slots":[{"id":"booth","kind":"booth","rect":[84,336,693,630]},
+              {"id":"desk-1","kind":"desk","rect":[1638,630,882,798],"feather":0.1,"extra":1},
+              {"id":"desk-2","kind":"desk","rect":[900,630,400,500]}],
+     "clips":[{"slot":"booth","character":"dj","state":"nod","file":"clips/dj_nod.mp4","sourceRect":[40,160,330,300]},
+              {"slot":"booth","character":"dj","state":"idle","file":"clips/dj_idle.mp4"},
+              {"slot":"desk-1","character":"claude","state":"wave","file":"clips/w.mp4","loop":false,"then":"typing"}],
+     "closeups":[{"slot":"desk-1","character":"claude","state":"typing","file":"close/t.mp4"}]}
+    """
+    let m = try? LobbyManifest.decode(Data(good.utf8))
+    check("lobby manifest decodes a good file", m != nil && m!.slots.count == 3 && m!.clips.count == 3 && m!.closeups.count == 1 && m!.skipped == 0)
+    check("lobby manifest world size and plate", m?.worldSize == CGSize(width: 2688, height: 1512) && m?.plate == "plate.png")
+    check("lobby slot feather defaults to 0.08, explicit value kept", m?.slots[0].feather == 0.08 && m?.slots[1].feather == 0.1)
+    check("lobby clip defaults: loop true, no sourceRect", m?.clips[1].loop == true && m?.clips[1].sourceRect == nil && m?.clips[0].sourceRect == CGRect(x: 40, y: 160, width: 330, height: 300))
+    check("lobby one-shot clip keeps loop false and then", m?.clips[2].loop == false && m?.clips[2].then == "typing")
+
+    let bad = """
+    {"version":1,"plate":"p.png","worldSize":[1000,500],
+     "slots":[{"id":"a","kind":"desk","rect":[0,0,100,100]},{"id":"b","kind":"desk","rect":[1,2,3]},{"kind":"desk"},
+              {"id":"a","kind":"desk","rect":[5,5,10,10]},{"id":"far","kind":"desk","rect":[5000,5000,10,10]}],
+     "clips":[{"slot":"a","character":"x","state":"idle","file":"f.mp4"},{"slot":"nope","character":"x","state":"idle","file":"f.mp4"},
+              {"slot":"a","character":"x"}]}
+    """
+    let mb = try? LobbyManifest.decode(Data(bad.utf8))
+    check("broken entries are skipped, the rest survive", mb != nil && mb!.slots.map(\.id) == ["a"] && mb!.clips.count == 1)
+    check("skipped entries are counted", (mb?.skipped ?? 0) == 6)
+    func fails(_ s: String, _ e: LobbyManifest.LoadError) -> Bool { (try? LobbyManifest.decode(Data(s.utf8))) == nil && ({ do { _ = try LobbyManifest.decode(Data(s.utf8)); return false } catch let x as LobbyManifest.LoadError { return x == e } catch { return false } })() }
+    check("not JSON is a clear error", fails("nope", .invalidJSON))
+    check("wrong version is a clear error", fails(#"{"version":2,"plate":"p","worldSize":[1,1]}"#, .unsupportedVersion(2)))
+    check("missing plate is a clear error", fails(#"{"version":1,"worldSize":[1,1]}"#, .missingPlate))
+    check("bad world size is a clear error", fails(#"{"version":1,"plate":"p","worldSize":[0,10]}"#, .badWorldSize))
+    check("manifest search order: env first", LobbyManifest.packCandidates(env: ["HUDDLE_LOBBY_PACK": "/x/y"]).first?.path == "/x/y")
+
+    let r1 = m!.resolve(slot: "booth", character: "dj", state: "nod")
+    let r2 = m!.resolve(slot: "booth", character: "dj", state: "hype")
+    let r3 = m!.resolve(slot: "desk-1", character: "claude", state: "typing")
+    let r4 = m!.resolve(slot: "desk-2", character: "claude", state: "typing")
+    check("fallback: exact state clip", { if case .clip(let c) = r1 { return c.state == "nod" }; return false }())
+    check("fallback: missing state uses idle clip", { if case .idle(let c) = r2 { return c.state == "idle" }; return false }())
+    check("fallback: no idle clip uses a still of the character", { if case .still(let c) = r3 { return c.state == "wave" }; return false }())
+    check("fallback: nothing for that slot draws nothing", r4 == .none)
+
+    check("default show: idle if present, else typing", m!.defaultShow(slot: "booth") == LobbyShow("dj", "idle") && m!.defaultShow(slot: "desk-1") == LobbyShow("claude", "wave") && m!.defaultShow(slot: "desk-2") == nil)
+    check("states lists each character/state once", m!.states(slot: "booth").map(\.state) == ["nod", "idle"])
+
+    // lobby files
+    let root = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("lobby-check-\(UUID().uuidString)")
+    try? FileManager.default.createDirectory(at: root.appendingPathComponent("clips"), withIntermediateDirectories: true)
+    FileManager.default.createFile(atPath: root.appendingPathComponent("clips/a.mp4").path, contents: Data(count: 10))
+    check("lobby path: normal file resolves", LobbyFiles.resolve("clips/a.mp4", in: root) != nil)
+    check("lobby path: .. is rejected", LobbyFiles.resolve("../x", in: root) == nil && LobbyFiles.resolve("clips/../../x", in: root) == nil)
+    check("lobby path: encoded .. and absolute paths are rejected", LobbyFiles.resolve("%2e%2e/x", in: root) == nil && LobbyFiles.resolve("/etc/passwd", in: root) == nil && LobbyFiles.resolve("", in: root) == nil)
+    try? FileManager.default.createSymbolicLink(at: root.appendingPathComponent("esc"), withDestinationURL: URL(fileURLWithPath: "/etc"))
+    check("lobby path: a symlink out of the pack is rejected", LobbyFiles.resolve("esc/hosts", in: root) == nil)
+    try? FileManager.default.removeItem(at: root)
+    check("range: none means whole file", LobbyFiles.parseRange(nil, size: 100) == .whole)
+    check("range: a-b", LobbyFiles.parseRange("bytes=10-19", size: 100) == .partial(start: 10, end: 19))
+    check("range: open end and end clamped", LobbyFiles.parseRange("bytes=90-", size: 100) == .partial(start: 90, end: 99) && LobbyFiles.parseRange("bytes=90-500", size: 100) == .partial(start: 90, end: 99))
+    check("range: suffix", LobbyFiles.parseRange("bytes=-10", size: 100) == .partial(start: 90, end: 99))
+    check("range: start past the end is unsatisfiable", LobbyFiles.parseRange("bytes=100-", size: 100) == .unsatisfiable && LobbyFiles.parseRange("bytes=50-10", size: 100) == .unsatisfiable)
+    check("range: multi-range and junk serve the whole file", LobbyFiles.parseRange("bytes=0-1,5-6", size: 100) == .whole && LobbyFiles.parseRange("lines=1-2", size: 100) == .whole)
+    check("range: each answer is capped at the chunk size", LobbyFiles.parseRange("bytes=0-", size: 100, chunk: 30) == .partial(start: 0, end: 29))
+    check("content types", LobbyFiles.contentType("a.mp4") == "video/mp4" && LobbyFiles.contentType("x.js").hasPrefix("text/javascript") && LobbyFiles.contentType("p.PNG") == "image/png")
+    let nj = String(decoding: m!.json { $0 != "clips/dj_idle.mp4" }, as: UTF8.self)
+    check("manifest json drops clips whose file is missing and uses rect arrays", !nj.contains("dj_idle") && nj.contains("\"rect\":[84,336,693,630]") && nj.contains("\"feather\":0.08"))
+
+    // director
+    let now = Date(timeIntervalSince1970: 1_000_000)
+    let layout = [
+        LobbySlot(id: "booth", kind: "booth", rect: CGRect(x: 0, y: 0, width: 10, height: 10)),
+        LobbySlot(id: "desk-1", kind: "desk", rect: CGRect(x: 0, y: 0, width: 10, height: 10)),
+        LobbySlot(id: "desk-2", kind: "desk", rect: CGRect(x: 0, y: 0, width: 10, height: 10)),
+        LobbySlot(id: "sofa", kind: "sofa", rect: CGRect(x: 0, y: 0, width: 10, height: 10)),
+        LobbySlot(id: "bed-1", kind: "bed", rect: CGRect(x: 0, y: 0, width: 10, height: 10)),
+    ]
+    func sess(_ id: String, _ st: Status, ago: TimeInterval = 0) -> Session { Session(id: id, status: st, lastEventAt: now.addingTimeInterval(-ago)) }
+    var dir = LobbyDirector(slots: layout)
+    var o = dir.direct(sessions: [sess("a", .working), sess("b", .needsPermission)], musicPlaying: false, justQueued: false, now: now)
+    check("director: working shows typing at the first desk", o.shows["desk-1"] == LobbyShow("claude", "typing"))
+    check("director: needs permission shows wave", o.shows["desk-2"] == LobbyShow("claude", "wave"))
+    o = dir.direct(sessions: [sess("a", .asking), sess("b", .idle, ago: 30)], musicPlaying: false, justQueued: false, now: now)
+    check("director: a question also waves, and keeps its desk", o.shows["desk-1"]?.state == "wave" && o.deskOf["a"] == "desk-1")
+    check("director: recently idle shows idle", o.shows["desk-2"]?.state == "idle")
+    o = dir.direct(sessions: [sess("a", .idle, ago: 599), sess("b", .idle, ago: 600)], musicPlaying: false, justQueued: false, now: now)
+    check("director: idle 10 minutes or more dozes", o.shows["desk-1"]?.state == "idle" && o.shows["desk-2"]?.state == "doze")
+    check("director: beds stay empty", o.shows["bed-1"] == nil)
+    check("director: music off -> DJ idle, sofa idle", o.shows["booth"] == LobbyShow("dj", "idle") && o.shows["sofa"]?.state == "idle")
+    o = dir.direct(sessions: [], musicPlaying: true, justQueued: false, now: now)
+    check("director: music on -> DJ nod, sofa bob", o.shows["booth"]?.state == "nod" && o.shows["sofa"]?.state == "bob")
+    var d2 = LobbyDirector(slots: layout)
+    let q1 = d2.direct(sessions: [], musicPlaying: true, justQueued: true, now: now).shows["booth"]?.state
+    let q1b = d2.direct(sessions: [], musicPlaying: true, justQueued: true, now: now).shows["booth"]?.state
+    _ = d2.direct(sessions: [], musicPlaying: true, justQueued: false, now: now)
+    let q2 = d2.direct(sessions: [], musicPlaying: true, justQueued: true, now: now).shows["booth"]?.state
+    check("director: a queued song gives point, then hype next time, steady within one window", q1 == "point" && q1b == "point" && q2 == "hype")
+
+    // stable desks, exit, overflow
+    var d3 = LobbyDirector(slots: layout)
+    _ = d3.direct(sessions: [sess("a", .working), sess("b", .working)], musicPlaying: false, justQueued: false, now: now)
+    o = d3.direct(sessions: [sess("b", .working), sess("a", .working)], musicPlaying: false, justQueued: false, now: now)
+    check("director: desk assignment is stable when the order changes", o.deskOf["a"] == "desk-1" && o.deskOf["b"] == "desk-2")
+    o = d3.direct(sessions: [sess("a", .ended), sess("b", .working)], musicPlaying: false, justQueued: false, now: now)
+    check("director: an ended session leaves with exit and its desk is held", o.shows["desk-1"] == LobbyShow("claude", "exit") && o.deskOf["a"] == nil)
+    o = d3.direct(sessions: [sess("b", .working), sess("c", .working)], musicPlaying: false, justQueued: false, now: now.addingTimeInterval(2))
+    check("director: a new session does not take a desk that is still exiting", o.overflow == ["c"] && o.shows["desk-1"]?.state == "exit")
+    o = d3.direct(sessions: [sess("b", .working), sess("c", .working)], musicPlaying: false, justQueued: false, now: now.addingTimeInterval(11))
+    check("director: after the exit the desk is free for the waiting session", o.overflow.isEmpty && o.deskOf["c"] == "desk-1" && o.deskOf["b"] == "desk-2")
+    var d4 = LobbyDirector(slots: layout)
+    o = d4.direct(sessions: (1...5).map { sess("s\($0)", .working) }, musicPlaying: false, justQueued: false, now: now)
+    check("director: overflow lists sessions beyond the desks, in order", o.overflow == ["s3", "s4", "s5"] && o.deskOf.count == 2)
+    let rest = (2...5).map { sess("s\($0)", .working) }
+    o = d4.direct(sessions: rest, musicPlaying: false, justQueued: false, now: now.addingTimeInterval(20))
+    check("director: a dismissed session leaves with exit and its desk is held", o.shows["desk-1"]?.state == "exit" && o.overflow == ["s3", "s4", "s5"])
+    o = d4.direct(sessions: rest, musicPlaying: false, justQueued: false, now: now.addingTimeInterval(31))
+    check("director: then the first overflow session takes the freed desk", o.deskOf["s3"] == "desk-1" && o.overflow == ["s4", "s5"])
+}
+
+// MARK: presence (idle fade) rules
+
+@MainActor func presenceChecks() {
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    func at(_ s: Double) -> Date { t0.addingTimeInterval(s) }
+    typealias In = PresenceModel.Input
+    var m = PresenceModel(now: t0)
+    var o = m.step(In(mode: .dim), now: at(0))
+    check("presence: awake right after launch", o.awake && o.alpha == 1 && !o.clickThrough && o.visible)
+    o = m.step(In(mode: .dim), now: at(3.9))
+    check("presence: still awake just inside the 4 s grace", o.awake && o.alpha == 1)
+    o = m.step(In(mode: .dim), now: at(4.0))
+    check("presence: dim after the grace, click-through, alpha 0.18", !o.awake && o.alpha == 0.18 && o.clickThrough && o.visible)
+    for t in stride(from: 5.0, to: 30.0, by: 5.0) { o = m.step(In(mode: .dim), now: at(t)) }   // sessions changing status feed no input at all
+    check("presence: activity does not wake (nothing but the inputs can)", !o.awake && o.alpha == 0.18)
+    var h = PresenceModel(now: t0)
+    _ = h.step(In(mode: .hidden), now: at(0))
+    o = h.step(In(mode: .hidden), now: at(5))
+    check("presence: hidden mode fades to alpha 0, click-through, still ordered in", o.alpha == 0 && o.clickThrough && o.visible)
+    // hover: a pass-by does not wake, 0.5 s does, and it stays awake while inside
+    _ = m.step(In(mode: .dim, pointerInside: true), now: at(40))
+    o = m.step(In(mode: .dim, pointerInside: true), now: at(40.3))
+    check("presence: hover under 0.4 s does not wake", !o.awake)
+    o = m.step(In(mode: .dim, pointerInside: false), now: at(40.35))
+    _ = m.step(In(mode: .dim, pointerInside: true), now: at(41))
+    o = m.step(In(mode: .dim, pointerInside: true), now: at(41.3))
+    check("presence: a pass-by that left and came back restarts the 0.4 s", !o.awake)
+    o = m.step(In(mode: .dim, pointerInside: true), now: at(41.5))
+    check("presence: hover for 0.5 s wakes", o.awake && o.alpha == 1 && !o.clickThrough)
+    o = m.step(In(mode: .dim, pointerInside: true), now: at(60))
+    check("presence: stays awake while the pointer stays inside", o.awake)
+    o = m.step(In(mode: .dim, pointerInside: false), now: at(63.9))
+    check("presence: grace of 4 s after the pointer leaves", o.awake)
+    o = m.step(In(mode: .dim, pointerInside: false), now: at(64.1))
+    check("presence: faded again after the grace", !o.awake)
+    o = h.step(In(mode: .hidden, pending: true), now: at(70))
+    check("presence: pending wakes even in hidden mode", o.awake && o.alpha == 1 && !o.clickThrough)
+    o = h.step(In(mode: .hidden, keyWindow: true), now: at(90))
+    check("presence: key window keeps it awake", o.awake)
+    o = h.step(In(mode: .hidden, keyWindow: true), now: at(200))
+    check("presence: key window keeps it awake for as long as it lasts", o.awake)
+    o = h.step(In(mode: .hidden), now: at(203))
+    check("presence: after the key window ends the grace runs", o.awake)
+    o = h.step(In(mode: .hidden), now: at(204.1))
+    check("presence: then it fades", !o.awake && o.alpha == 0)
+    var off = PresenceModel(now: t0)
+    o = off.step(In(mode: .off), now: at(1000))
+    check("presence: mode off never fades", o.awake && o.alpha == 1 && !o.clickThrough)
+
+    // toggle: faded -> wake, awake -> user-hide, user-hidden -> show awake
+    var g = PresenceModel(now: t0)
+    _ = g.step(In(mode: .dim), now: at(10))
+    g.toggle(now: at(10))
+    o = g.step(In(mode: .dim), now: at(10))
+    check("presence toggle: faded -> awake and visible", o.awake && o.visible && !g.userHidden)
+    o = g.step(In(mode: .dim), now: at(13.9))
+    check("presence toggle: the wake gets a fresh grace period", o.awake)
+    g.toggle(now: at(13.9))
+    o = g.step(In(mode: .dim), now: at(13.9))
+    check("presence toggle: awake -> user-hidden", !o.visible && g.userHidden)
+    g.toggle(now: at(20))
+    o = g.step(In(mode: .dim), now: at(20))
+    check("presence toggle: user-hidden -> shown awake", o.visible && o.awake && !g.userHidden)
+    o = g.step(In(mode: .dim), now: at(24.5))
+    check("presence toggle: shown panel fades again after the grace", o.visible && !o.awake)
+
+    // user-hidden + pending: shown awake, hidden again 3 s after it clears
+    var u = PresenceModel(now: t0)
+    _ = u.step(In(mode: .dim), now: at(0))
+    u.toggle(now: at(0))
+    o = u.step(In(mode: .dim), now: at(0))
+    check("presence hide: user-hidden panel is not visible", !o.visible)
+    o = u.step(In(mode: .dim, pending: true), now: at(10))
+    check("presence hide: a pending request shows it awake", o.visible && o.awake && o.alpha == 1 && !o.clickThrough)
+    o = u.step(In(mode: .dim, pending: true), now: at(500))
+    check("presence hide: stays shown for as long as it is pending", o.visible && o.awake)
+    o = u.step(In(mode: .dim), now: at(502.9))
+    check("presence hide: still shown just under 3 s after it cleared", o.visible && o.awake)
+    o = u.step(In(mode: .dim), now: at(503.1))
+    check("presence hide: hidden again 3 s after it cleared", !o.visible && u.userHidden)
+}
+
+/// Jump arrow: finds the desktop app's exact chat from its per-chat JSON records (synthetic ones here).
+func desktopLinkChecks() {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("huddle-desktoplink-\(UUID().uuidString)")
+    func write(_ dir: String, _ chat: String, cli: String, last: String? = nil, cwd: String, archived: Bool = false, sessionId: String? = nil) {
+        let d = root.appendingPathComponent(dir, isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        var o: [String: Any] = ["sessionId": sessionId ?? chat, "cliSessionId": cli, "cwd": cwd, "originCwd": cwd, "isArchived": archived]
+        if let last { o["lastAssistantCliSessionId"] = last }
+        try? jsonData(o).write(to: d.appendingPathComponent("\(chat).json"))
+    }
+    let a = "local_aaaaaaaa-0000-4000-8000-000000000001", b = "local_bbbbbbbb-0000-4000-8000-000000000002", c = "local_cccccccc-0000-4000-8000-000000000003"
+    write("acct/org", a, cli: "cli-a", cwd: "/p/one")
+    write("acct/org", b, cli: "cli-b", last: "cli-b2", cwd: "/p/two")
+    write("acct/org", c, cli: "cli-c", cwd: "/p/two")
+    check("desktop link: matches the chat that runs this session", DesktopLink.url(cliSessionId: "cli-a", cwd: "/elsewhere", root: root)?.absoluteString == "claude://claude.ai/epitaxy/\(a)")
+    check("desktop link: matches lastAssistantCliSessionId too", DesktopLink.url(cliSessionId: "cli-b2", cwd: "/elsewhere", root: root)?.absoluteString == "claude://claude.ai/epitaxy/\(b)")
+    check("desktop link: unknown id with one chat in that folder falls back to it", DesktopLink.url(cliSessionId: "new", cwd: "/p/one", root: root)?.absoluteString == "claude://claude.ai/epitaxy/\(a)")
+    check("desktop link: unknown id with two chats in that folder gives nil (never the wrong chat)", DesktopLink.url(cliSessionId: "new", cwd: "/p/two", root: root) == nil)
+    check("desktop link: unknown id and folder gives nil", DesktopLink.url(cliSessionId: "new", cwd: "/nowhere", root: root) == nil)
+    write("acct2/org", a, cli: "cli-a", cwd: "/p/one")   // the same chat recorded under a second account folder
+    check("desktop link: the same chat in two folders counts once", DesktopLink.url(cliSessionId: "new", cwd: "/p/one", root: root) != nil)
+    write("acct/org", "local_dddddddd-0000-4000-8000-000000000004", cli: "cli-d", cwd: "/p/four", archived: true)
+    check("desktop link: archived chats are ignored", DesktopLink.url(cliSessionId: "cli-d", cwd: "/p/four", root: root) == nil)
+    write("acct/org", "local_eeeeeeee-0000-4000-8000-000000000005", cli: "cli-e", cwd: "/p/five", sessionId: "local_../../etc/passwd")
+    check("desktop link: an id that is not local_<uuid> is never used", DesktopLink.url(cliSessionId: "cli-e", cwd: "/p/five", root: root) == nil)
+    check("desktop link: a missing folder gives nil", DesktopLink.url(cliSessionId: "x", cwd: "/p", root: root.appendingPathComponent("nope")) == nil)
+    try? FileManager.default.removeItem(at: root)
+}
+
 await storeChecks()
 await endedChecks()
 spotifyChecks()
 scannerChecks()
+lobbyChecks()
+presenceChecks()
+desktopLinkChecks()
 await serverChecks()
 
 print("\(passes) passed, \(failures) failed")

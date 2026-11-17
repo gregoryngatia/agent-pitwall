@@ -1,0 +1,40 @@
+:root { color-scheme: dark; --bg: #121212; }
+html, body { margin: 0; height: 100%; background: var(--bg); overflow: hidden; font: 13px -apple-system, system-ui, sans-serif; color: #ddd; }
+#view { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; outline: none; }
+#view.dragging { cursor: grabbing; }
+#world { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+#world img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+.slot { position: absolute; overflow: hidden; pointer-events: none; }
+.slot video { position: absolute; max-width: none; pointer-events: none; }
+#hud { position: fixed; left: 12px; top: 12px; display: flex; gap: 8px; align-items: center; padding: 6px 10px; border-radius: 10px;
+  background: rgba(30, 30, 32, .6); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid rgba(255,255,255,.12); }
+#hud button { all: unset; cursor: pointer; padding: 2px 8px; border-radius: 6px; background: rgba(255,255,255,.12); }
+#msg { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 40px; white-space: pre-wrap; color: #aaa; }
+
+#overlay { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#overlay > * { pointer-events: auto; }
+#closeup { position: fixed; inset: 0; z-index: 5; opacity: 0; transition: opacity .25s ease-in-out; pointer-events: none; background: #000; }
+#closeup video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.glass { background: rgba(28, 28, 32, .62); -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
+  border: 1px solid rgba(255,255,255,.14); border-radius: 12px; color: #eee; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+@media (prefers-reduced-transparency: reduce) { .glass, #hud { background: #26262a; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+.chip { position: absolute; transform: translate(-50%, -100%); display: flex; gap: 6px; align-items: center; padding: 4px 10px; cursor: pointer; font: inherit; white-space: nowrap; }
+.chip.overflow { position: fixed; left: 12px; top: 54px; transform: none; cursor: default; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #888; flex: none; }
+[data-status=working] .dot { background: #4cd964; } [data-status=needsPermission] .dot, [data-status=asking] .dot { background: #ffb340; } [data-status=idle] .dot { background: #8e8e93; }
+.chip-status { color: #aaa; font-size: 11px; }
+#sessions { position: fixed; right: 12px; top: 12px; max-width: 260px; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+#sessions[hidden], .chip[hidden] { display: none; }
+.row { all: unset; display: flex; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 8px; cursor: pointer; }
+.row:hover { background: rgba(255,255,255,.1); }
+.row .chip-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card { position: absolute; width: 300px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.sidecards { position: fixed; right: 12px; top: 120px; display: flex; flex-direction: column; gap: 8px; }
+.sidecards .card { position: static; }
+.card-title { font-size: 11px; color: #aaa; } .card-tool { font-weight: 600; }
+.card-detail { margin: 0; max-height: 180px; overflow: auto; padding: 8px; border-radius: 6px; background: rgba(0,0,0,.4); font: 11px ui-monospace, monospace; white-space: pre-wrap; word-break: break-word; }
+.card-bar { display: flex; gap: 6px; }
+.pill { all: unset; cursor: pointer; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.14); }
+.pill.prominent { background: #0a84ff; color: #fff; } .pill:disabled { opacity: .4; cursor: default; }
+.opt { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 1px; padding: 6px; border-radius: 6px; background: rgba(255,255,255,.08); margin-top: 4px; }
+.opt.on { background: rgba(10,132,255,.25); } .opt-desc { font-size: 10px; color: #aaa; }

@@ -7,6 +7,12 @@ The app code is built by a separate Claude session. Division of work:
   in this repository (`Sources/`, `scripts/`, `docs/`, `plugin/`, `sandbox/`, `Package.swift`).
 - Never add Claude Code hooks or touch anything under `~/.claude/`.
 
+Exception, widget code (only when the user asks for it in that chat): the user may ask a Codex chat to
+edit the working widget (`Sources/`, `scripts/`, `README.md`). Then you may edit those, but first read
+`CLAUDE.md` for the build rules (Command Line Tools only, `swift build` one at a time, `swift run
+huddle-check` must end with 0 failed, never touch `~/.claude/`, commit only when asked), and never
+run a test copy on port 47821 (the user's real widget).
+
 Where things are:
 
 - `assets-lab/00-approved/CAST.md` and the images beside it: the final, approved cast. Treat it as

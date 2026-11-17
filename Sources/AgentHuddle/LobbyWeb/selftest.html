@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Lobby selftest</title>
+<style>body{background:#121212;color:#ddd;font:13px ui-monospace,monospace;padding:16px}.f{color:#ff6b6b}.p{color:#7bd88f}</style></head>
+<body><pre id="out"></pre>
+<script src="/lobby/camera.js"></script>
+<script src="/lobby/slots.js"></script>
+<script>
+const C = LobbyCamera, S = LobbySlots, out = document.getElementById('out');
+let pass = 0, fail = 0;
+function check(name, ok) { ok ? pass++ : fail++; out.insertAdjacentHTML('beforeend', `<span class="${ok ? 'p' : 'f'}">${ok ? 'PASS' : 'FAIL'}</span> ${name}\n`); }
+const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
+const world = { w: 2688, h: 1512 };
+
+let c = C.make(world, { w: 1100, h: 700 });
+check('starts at fit', C.isFit(c) && near(c.scale, 1100 / 2688));
+check('fit centres the letterboxed axis', near(c.x, 0) && c.y < 0 && near(C.visibleRect(c).y + C.visibleRect(c).h / 2, 756));
+check('pan at fit is clamped', C.isFit(C.pan(c, 500, 500)) && near(C.pan(c, 500, 500).x, 0));
+const before = C.worldPoint(c, 700, 300), z = C.zoomAbout(c, 2, 700, 300), after = C.worldPoint(z, 700, 300);
+check('zoom keeps the world point under the pointer', near(before.x, after.x) && near(before.y, after.y) && near(C.zoomLevel(z), 2));
+check('zoom clamps to 4x plate pixels', near(C.zoomAbout(z, 100, 700, 300).scale, 4));
+check('zoom out clamps to fit', C.isFit(C.zoomAbout(z, 1e-4, 700, 300)));
+check('zoom ignores NaN', C.zoomAbout(c, NaN, 0, 0) === c);
+const tl = C.pan(C.zoomAbout(c, 3, 0, 0), 1e6, 1e6);
+check('pan clamps at top-left', tl.x === 0 && tl.y === 0);
+const br = C.pan(tl, -1e6, -1e6), vr = C.visibleRect(br);
+check('pan clamps at bottom-right', near(vr.x + vr.w, world.w) && near(vr.y + vr.h, world.h));
+const desk = { x: 1638, y: 630, w: 882, h: 798 }, f = C.focus(c, desk), fr = C.visibleRect(f);
+check('focus contains the rect', fr.x <= desk.x + 1e-6 && fr.y <= desk.y + 1e-6 && fr.x + fr.w >= desk.x + desk.w - 1e-6 && fr.y + fr.h >= desk.y + desk.h - 1e-6);
+check('focus on a tiny rect stops at 4x', near(C.focus(c, { x: 100, y: 100, w: 10, h: 10 }).scale, 4));
+check('fit returns to the whole world', C.isFit(C.fit(f)));
+const tall = C.make(world, { w: 500, h: 1400 });
+check('tall window letterboxes vertically', tall.y < 0 && near(tall.x, 0) && C.isFit(tall));
+check('resize at fit stays at fit', C.isFit(C.resize(tall, { w: 1000, h: 600 })));
+const c0 = C.visibleRect(f), rz = C.visibleRect(C.resize(f, { w: 900, h: 600 }));
+check('resize while zoomed keeps the centre', Math.abs(rz.x + rz.w / 2 - (c0.x + c0.w / 2)) < 1 && Math.abs(rz.y + rz.h / 2 - (c0.y + c0.h / 2)) < 1);
+check('interpolate hits both ends', C.interpolate(c, f, 0).scale === c.scale && near(C.interpolate(c, f, 1).scale, f.scale));
+const mid = C.interpolate(c, f, 0.5);
+check('interpolate midpoint is between the scales', mid.scale > c.scale && mid.scale < f.scale);
+check('ease is fixed at the ends and monotone', C.ease(0) === 0 && C.ease(1) === 1 && C.ease(0.25) < C.ease(0.75));
+const slots = [{ id: 'booth', rect: [84, 336, 693, 630] }, { id: 'desk-1', rect: [1638, 630, 882, 798] }];
+check('only slots in view play', C.playing(slots, { x: 0, y: 300, w: 800, h: 700 }).join() === 'booth');
+const many = Array.from({ length: 12 }, (_, i) => ({ id: 's' + i, rect: [i * 100, 0, 50, 50] }));
+const p8 = C.playing(many, { x: 0, y: 0, w: 1200, h: 50 });
+check('never more than 8, nearest the centre first', p8.length === 8 && !p8.includes('s0') && (p8[0] === 's5' || p8[0] === 's6'));
+
+const clips = [
+  { slot: 'booth', character: 'dj', state: 'nod', file: 'a.mp4' }, { slot: 'booth', character: 'dj', state: 'idle', file: 'b.mp4' },
+  { slot: 'desk-1', character: 'claude', state: 'wave', file: 'w.mp4' },
+];
+check('resolve: exact state', S.resolveClip(clips, 'booth', 'dj', 'nod').clip.file === 'a.mp4');
+check('resolve: missing state falls to idle', S.resolveClip(clips, 'booth', 'dj', 'hype').clip.file === 'b.mp4');
+const st = S.resolveClip(clips, 'desk-1', 'claude', 'typing');
+check('resolve: no idle gives a still of the character', st.clip.file === 'w.mp4' && st.still === true);
+check('resolve: nothing for that slot is empty', S.resolveClip(clips, 'desk-2', 'claude', 'idle').clip === null);
+check('default show prefers idle', S.defaultShow(clips, 'booth').state === 'idle' && S.defaultShow(clips, 'desk-2') === null);
+
+out.insertAdjacentHTML('beforeend', `\n${pass} passed, ${fail} failed\n`);
+document.title = `selftest: ${pass} passed, ${fail} failed`;
+</script></body></html>

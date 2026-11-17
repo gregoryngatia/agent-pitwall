@@ -10,6 +10,8 @@ struct Track: Identifiable, Equatable {
     var duration: String { String(format: "%d:%02d", durationMs / 60000, durationMs / 1000 % 60) }
 }
 
+extension Notification.Name { static let huddleSongQueued = Notification.Name("HuddleSongQueued") }
+
 @MainActor
 final class SpotifyAPI {
     private let auth: SpotifyAuth
@@ -30,6 +32,14 @@ final class SpotifyAPI {
 
     func queue(uri: String) async throws {
         _ = try await call("POST", PKCE.queryURL("https://api.spotify.com/v1/me/player/queue", [URLQueryItem(name: "uri", value: uri)])!)
+        NotificationCenter.default.post(name: .huddleSongQueued, object: nil)
+    }
+
+    /// GET /v1/me/player: 204 (no active device) means not playing.
+    func isPlaying() async throws -> Bool {
+        let (s, data) = try await call("GET", URL(string: "https://api.spotify.com/v1/me/player")!)
+        guard s != 204, let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        return j["is_playing"] as? Bool ?? false
     }
 
     /// One automatic refresh-and-retry on 401.
