@@ -948,6 +948,20 @@ func codexChecks() {
     write([sub, started]); check("Codex skips subagents", CodexScanner.read(root: root, now: now).0.isEmpty)
     let data = Data(("partial\n" + started + "\n" + String(repeating: "x", count: 615000) + "\n{bad}\n").utf8)
     check("Codex skips partial oversized malformed lines", CodexScanner.parseLines(data, dropFirst: true).count == 1)
+    func oldFile(daysBack: Int, modifiedAgo: TimeInterval) -> [Session] {
+        let day = Calendar.current.date(byAdding: .day, value: -daysBack, to: now)!
+        let p = Calendar.current.dateComponents([.year, .month, .day], from: day)
+        let d = root.appendingPathComponent(String(format: "old/%04d/%02d/%02d", p.year!, p.month!, p.day!))
+        try! FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        let f = d.appendingPathComponent("rollout-x_y.jsonl")
+        try! (meta + "\n" + started + "\n").write(to: f, atomically: true, encoding: .utf8)
+        try! FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-modifiedAgo)], ofItemAtPath: f.path)
+        defer { try? FileManager.default.removeItem(at: root.appendingPathComponent("old")) }
+        return CodexScanner.read(root: root.appendingPathComponent("old"), now: now).0
+    }
+    check("Codex finds recently modified file in 10-day-old folder", oldFile(daysBack: 10, modifiedAgo: 60).count == 1)
+    check("Codex skips stale file in 10-day-old folder", oldFile(daysBack: 10, modifiedAgo: 7200).isEmpty)
+    check("Codex skips fresh file in 40-day-old folder", oldFile(daysBack: 40, modifiedAgo: 60).isEmpty)
 }
 
 codexChecks()

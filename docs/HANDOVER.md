@@ -164,6 +164,23 @@ Facts that were only in those chats or the README, recorded here:
 - Main is still uncommitted (12 modified files plus new ones, including `.claude/skills/` and
   `.claude/agents/huddle-spec-reviewer.md`). A commit is the real restore point.
 
+Tests on 2026-11-25, after commit 0e19d14 (313 checks pass):
+- Jump arrow: the lookup in `DesktopLink` resolved all 6 live rows from the desktop app's real
+  records by exact session id (none needed the folder fallback), and each matched the right chat.
+  `open claude://claude.ai/epitaxy/local_<id>` is accepted by macOS. Not done: a real click on the
+  arrow in the panel.
+- Codex robots: `CodexScanner.read` run over the real `~/.codex/sessions` with `now` set to one
+  minute after real files were written: 1 and 2 robots found with the right folder titles, limits
+  read as "20% · 5h  10% · week" and "50% · 5h  97% · week", 0.04 s even on a 92 MB file. Not done:
+  a session caught while working, and the robots drawn in the panel.
+- FOUND and fixed the same day: the scanner only looked in today's and yesterday's date folders,
+  but Codex files a chat under the day it STARTED. It now checks the last 30 day folders
+  (`maxFolderAgeDays`) and still filters by modification time. Replayed on real files: the chat from
+  the 2026-11-11 folder, last written 2026-11-21, now appears (3 robots instead of 2). 316 checks.
+  The installed app does not have this fix until the next ship.
+- A `HOME=` override does not redirect the app (`homeDirectoryForCurrentUser` ignores it), so a
+  test copy always reads the real `~/.codex/sessions`.
+
 Not this project, though opened in this folder: the chat "Could you move this chat into its own
 project..." (sidebar group "gta clipping"). Its plan: a free clipping pipeline on this Mac with
 yt-dlp and ffmpeg (installed), whisper.cpp (not installed) only on windows around loudness spikes,

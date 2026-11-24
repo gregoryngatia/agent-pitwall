@@ -6,6 +6,7 @@ public final class CodexScanner: ObservableObject {
     @Published public private(set) var sessions: [Session] = []
     @Published public private(set) var limits = ""
     nonisolated public static let staleAfter: TimeInterval = 20 * 60
+    nonisolated public static let maxFolderAgeDays = 30
     private let root: URL
     private var timer: Timer?
     private var scanning = false
@@ -81,7 +82,8 @@ public final class CodexScanner: ObservableObject {
     nonisolated public static func read(root: URL, now: Date, cache: inout [String: CachedState]) -> ([Session], String) {
         let fm = FileManager.default, calendar = Calendar.current
         var result: [Session] = [], latestLimit: (Date, String)?, refreshed: [String: CachedState] = [:]
-        for day in [now, calendar.date(byAdding: .day, value: -1, to: now) ?? now] {
+        // Codex keeps appending to the file in the folder of the day the chat started, so look back by mtime, not folder.
+        for day in (0...maxFolderAgeDays).map({ calendar.date(byAdding: .day, value: -$0, to: now) ?? now }) {
             let parts = calendar.dateComponents([.year, .month, .day], from: day)
             let dir = root.appendingPathComponent(String(format: "%04d/%02d/%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0))
             for url in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? [] where url.pathExtension == "jsonl" {
