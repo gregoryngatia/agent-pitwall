@@ -70,13 +70,27 @@ struct RobotPose {
 struct RobotAvatar: View {
     @EnvironmentObject var ui: UIState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let session: Session
+    let id: String
+    let status: Status
     let tint: Color
+    let unknown: Bool
     let onTap: () -> Void
 
+    init(session: Session, tint: Color, onTap: @escaping () -> Void) {
+        self.init(id: session.id, status: session.status, tint: tint, onTap: onTap)
+    }
+
+    init(id: String, status: Status, tint: Color, unknown: Bool = false, onTap: @escaping () -> Void) {
+        self.id = id
+        self.status = status
+        self.tint = tint
+        self.unknown = unknown
+        self.onTap = onTap
+    }
+
     var body: some View {
-        let hovered = ui.hovered == session.id
-        let live = ui.panelVisible && !ui.collapsed && session.status != .ended
+        let hovered = ui.hovered == id
+        let live = ui.panelVisible && !ui.collapsed && status != .ended
         let ticking = live && (!reduceMotion || hovered)
         GeometryReader { geo in
             let frame = geo.frame(in: .global)
@@ -96,8 +110,7 @@ struct RobotAvatar: View {
 
     private func canvas(date: Date, frame: CGRect, hovered: Bool, still: Bool, usePointer: Bool) -> some View {
         let win = ui.window
-        let hopAt = ui.hopAt[session.id]
-        let status = session.status, id = session.id
+        let hopAt = ui.hopAt[id]
         let fill = status == .ended ? Color(white: 0.4) : tint
         return Canvas { gc, size in
             var pointer: CGVector?
@@ -106,16 +119,20 @@ struct RobotAvatar: View {
                 pointer = CGVector(dx: m.x - win.frame.minX - frame.midX, dy: (win.frame.maxY - m.y) - frame.midY)
             }
             let age = hopAt.map { date.timeIntervalSince($0) }
-            let pose = RobotPose.make(t: date.timeIntervalSinceReferenceDate, id: id, status: status, pointer: pointer,
+            var pose = RobotPose.make(t: date.timeIntervalSinceReferenceDate, id: id, status: status, pointer: pointer,
                                       hovered: hovered, hopAge: age, still: still)
+            if unknown {
+                // The scanner has no lifecycle evidence; do not imply idle or working.
+                pose.openL = 0.8; pose.openR = 0.8; pose.smile = 0; pose.lean = 0
+            }
             Self.draw(&gc, size: size, pose: pose, status: status)
         }
-        .background(RoundedRectangle(cornerRadius: 6).fill(fill))
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(fill.opacity(0.72)))
     }
 
     private static func draw(_ gc: inout GraphicsContext, size: CGSize, pose p: RobotPose, status: Status) {
         gc.scaleBy(x: size.width / 28, y: size.height / 28)
-        let ink = Color(white: 0.1), head = Color(white: status == .ended ? 0.62 : 0.96)
+        let ink = Color(red: 0.19, green: 0.18, blue: 0.17), head = Color(white: status == .ended ? 0.66 : 0.95)
         var g = gc
         g.translateBy(x: 0, y: p.bob - p.hop)
         g.translateBy(x: 14, y: 17.5); g.rotate(by: .radians(p.tilt)); g.translateBy(x: -14, y: -17.5)
@@ -127,8 +144,11 @@ struct RobotAvatar: View {
         let r = 1.7 * p.pulse
         let tipColor = status == .needsPermission || status == .working ? Theme.accent : head
         g.fill(Path(ellipseIn: CGRect(x: tip.x - r, y: tip.y - r, width: r * 2, height: r * 2)), with: .color(tipColor))
-        // head
+        // Small side bolts and a lower chassis give the face a mechanical silhouette.
+        g.fill(Path(roundedRect: CGRect(x: 3.8, y: 15, width: 20.4, height: 5.5), cornerRadius: 2), with: .color(ink.opacity(0.55)))
+        g.fill(Path(roundedRect: CGRect(x: 8, y: 21, width: 12, height: 4), cornerRadius: 1.5), with: .color(ink.opacity(0.7)))
         g.fill(Path(roundedRect: CGRect(x: 5, y: 11, width: 18, height: 13), cornerRadius: 4), with: .color(head))
+        g.stroke(Path(roundedRect: CGRect(x: 5, y: 11, width: 18, height: 13), cornerRadius: 4), with: .color(ink.opacity(0.28)), lineWidth: 0.8)
         // eyes
         for (i, cx) in [10.0, 18.0].enumerated() {
             let open = (i == 0 ? p.openL : p.openR)

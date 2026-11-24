@@ -106,3 +106,66 @@ the listed facts are stated in plain text; state them and retry. Higgsfield in C
 Recurring check (session-only cron, must be re-created in a new session): every 30 minutes, check
 Codex and the build session as in "What to do next", report only when something is verified,
 blocked or needs a decision.
+
+## Update 2026-11-17 (Sonnet architect took over)
+
+- State: lobby web milestones are committed (eb3e888); `swift run huddle-check` passes 274. The
+  "State" section above is stale.
+- User decisions (morning): SCRAPPED are walking robots, real game mechanics (user moves, things
+  respond) and endless sharp zoom. The lobby is pan, zoom, click-to-focus, robots animate in place.
+- Priority: a fully working compact widget first; lobby is phase two after the plan upgrade.
+- Weekly limit is near: no screenshot loops, no parallel workers, one swift build at a time.
+- Higgsfield free generation ended; balance 10 credits, a 4 s clip costs 28. Ask before generating.
+- Jobs in order: (1) solidify widget, (2) docs/CODEX-WIDGET-PROMPT.md, (3) docs/LOBBY-LITE.md + preview.
+
+## 2026-11-21 widget finish
+
+- DJ plain-text commands work against real Spotify. Verified live (debug endpoint, bubble and log): `pause`, `play`,
+  `play gimmick gunna`, `play menace lil yachty`, `queue gimmick gunna`, `skip`, `previous`, `volume 30`, `louder` (+15), `quieter` (-15).
+- The 502 on `PUT /me/player/play` is fixed by sending an explicit `device_id` (from `/me/player/devices`) plus one retry on 502-504. No new log failures.
+- 313 checks pass. Installed in normal mode (no TEST tag, `/debug/dj` answers 404).
+- Also verified later: by ear (user confirmed `play gimmick gunna`), typing and Cmd+V in the real song box, and `mute` (then `volume 30` restores).
+- Not verified live: Codex robots (no Codex session was running) and usage-limit detection (covered only by unit checks).
+- Uncommitted: everything. Rebuilds change the signature, so macOS asks for Keychain access again.
+
+## 2026-11-25 One main chat (older chats may be deleted)
+
+How chats are run from now on:
+- The user keeps ONE main chat for this project. It opens sub-chats (`start_session`) for separate
+  purposes, and the user talks to each sub-chat directly.
+- Nothing may live only in a chat. A sub-chat writes its result and what it did not verify into a
+  file here (this file, `CLAUDE.md`, `Sources/AgentHuddle/LobbyWeb/STATUS.md`, `assets-lab/NOTES.md`)
+  before it ends, so it can be deleted afterwards.
+- Fewer chats in this folder also helps the widget: the jump arrow opens the exact chat through a
+  `claude://claude.ai/epitaxy/local_<id>` link, and falls back to just opening the app when several
+  chats share a folder and a chat's record is stale.
+
+Older chats checked on this date (their endings and the repo, not every message): Instagram reel
+review (the original architect chat), Build the Agent Huddle lobby, Huddle completion status,
+Finish and live-test Agent Huddle DJ commands, and the "btw: would this be of use" side chat. Raw
+copies of all of them are in `~/Downloads/agent-huddle-chats-backup-2026-11-25.zip` (local only;
+may contain anything that was printed in those chats, so do not share or commit it).
+
+Facts that were only in those chats or the README, recorded here:
+- The installed app is `/Applications/AgentHuddle.app`, with Launch at Login on for that copy.
+  `dist/AgentHuddle.app` is only build output. To ship: `scripts/make-app.sh`, quit the widget,
+  replace the `/Applications` copy with the `dist` one, `open /Applications/AgentHuddle.app`.
+- Ports: 47821 is the user's real widget, never a test copy. Lobby test copy 47822. Codex was told
+  to use 47850 and never to run `scripts/make-app.sh` or touch `/Applications`.
+- Lobby: exact per-milestone state is in `Sources/AgentHuddle/LobbyWeb/STATUS.md`. Milestones 4-6
+  were never loaded in a browser; the app window (WKWebView, "Open Lobby" menu item) is not started.
+- Never tested live: "In app" hand-back, the jump arrow on a real row, Codex robots, usage-limit
+  detection, Launch at Login across a real restart.
+- Codex has three worktrees at `~/.codex/worktrees/{4103,97b6,e32b}/agent-huddle`, all on eb3e888
+  with uncommitted edits: 4103 lobby page (`index.html`, `main.js`, `style.css` differ from main),
+  97b6 widget files (four differ from main; which side is newer was not checked), e32b
+  `assets-lab/NOTES.md`. Deleting Claude chats does not touch them. Do not remove those folders
+  without comparing first.
+- Main is still uncommitted (12 modified files plus new ones, including `.claude/skills/` and
+  `.claude/agents/huddle-spec-reviewer.md`). A commit is the real restore point.
+
+Not this project, though opened in this folder: the chat "Could you move this chat into its own
+project..." (sidebar group "gta clipping"). Its plan: a free clipping pipeline on this Mac with
+yt-dlp and ffmpeg (installed), whisper.cpp (not installed) only on windows around loudness spikes,
+Ollama to pick moments, and a later test of ffmpeg versus Remotion captions on one 30-second clip.
+Remotion is free for individuals and companies of up to 3 people. Nothing was installed or built.

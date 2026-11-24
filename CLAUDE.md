@@ -18,13 +18,18 @@ this project, what to do next, and the working recipes.
 - Codex chats own `assets-lab/` (art only, rules in `AGENTS.md`). Do not edit files there except
   `00-approved/CAST.md` and notes the user asks for.
 - Do not report back to the user while work they asked for is still owed.
+- One main chat runs this project and opens sub-chats for separate purposes. Nothing may live only
+  in a chat: before a chat ends, its result and what it did not verify go into `docs/HANDOVER.md`
+  (or the file that owns the topic), so any chat but the main one can be deleted.
 
 ## Build and check (Command Line Tools only, NO Xcode)
 
 - `swift build` — never run two swift commands at once (SwiftPM lock).
 - `swift run huddle-check` — must end `N passed, 0 failed` (167 or more). There is no XCTest.
-- `scripts/make-app.sh` — builds `dist/AgentHuddle.app`. Restart with
-  `pkill -x AgentHuddle; sleep 1; open dist/AgentHuddle.app`, then `curl -s http://127.0.0.1:47821/state`.
+- `scripts/make-app.sh` — builds `dist/AgentHuddle.app`. The user's installed copy (Launch at Login
+  points at it) is `/Applications/AgentHuddle.app`. Install and restart with
+  `pkill -x AgentHuddle; sleep 1; rm -rf /Applications/AgentHuddle.app && cp -R dist/AgentHuddle.app /Applications/ && open /Applications/AgentHuddle.app`,
+  then `curl -s http://127.0.0.1:47821/state`.
 - A rebuild changes the app's signature, so macOS asks the user for Keychain access again. Tell them.
 
 ## Hard rules

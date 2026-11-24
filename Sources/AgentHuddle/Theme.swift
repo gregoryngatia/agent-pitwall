@@ -11,20 +11,21 @@ enum Theme {
     static let attention = Color(red: 1.0, green: 0.72, blue: 0.22)   // amber: things that need the user
     static let working = Color(red: 0.36, green: 0.78, blue: 0.98)
     static let idleDot = Color(white: 0.6)
-    static let dim = Color.white.opacity(0.72)   // >= 4.5:1 on card and raised backgrounds
+    static let dim = Color.white.opacity(0.90)
     static let card = Color(white: 0.11)
     static let raised = Color(white: 1, opacity: 0.07)
-    static let rowFill = Color.white.opacity(0.06)
-    static let rowFillHover = Color.white.opacity(0.10)
-    static let hairline = Color.white.opacity(0.12)
+    static let rowFill = Color.black.opacity(0.22)
+    static let rowFillHover = Color.black.opacity(0.16)
+    static let hairline = Color.white.opacity(0.15)
     static let inset = Color.black.opacity(0.35)
+    static let heading = Font.system(size: 17, weight: .semibold)
     static let title = Font.system(size: 13, weight: .semibold)
-    static let body = Font.system(size: 11)
-    static let caption = Font.system(size: 10)
+    static let body = Font.system(size: 12)
+    static let caption = Font.system(size: 11)
     static let mono = Font.system(size: 11, design: .monospaced)
 
-    static let cardRadius: CGFloat = 18
-    static let rowRadius: CGFloat = 12
+    static let cardRadius: CGFloat = 24
+    static let rowRadius: CGFloat = 14
     static let insetRadius: CGFloat = 8
 
     static func statusColor(_ s: Status) -> Color {
@@ -37,24 +38,49 @@ enum Theme {
     }
 }
 
-/// The card backdrop: a dark base tint (legible on any wallpaper) under glass on macOS 26+, or a material before that.
+/// One continuous glass surface for the panel, with a solid accessibility fallback.
 struct GlassCard: ViewModifier {
+    let codex: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var tint: Color {
+        codex ? Color(red: 0.54, green: 0.80, blue: 1.0) : Color(red: 0.94, green: 0.57, blue: 0.40)
+    }
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-        content
-            .background { backdrop(shape) }
-            .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
-    }
-
-    @ViewBuilder private func backdrop(_ shape: RoundedRectangle) -> some View {
         if reduceTransparency {
-            shape.fill(Theme.card)
+            content.background(Theme.card, in: shape)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.5).allowsHitTesting(false))
         } else if #available(macOS 26.0, *) {
-            shape.fill(Theme.card.opacity(0.55)).glassEffect(.regular, in: shape)
+            content.background {
+                shape.fill(Color.black.opacity(0.15))
+                    .overlay(shape.fill(tint.opacity(0.105)))
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: codex)
+            }
+                .glassEffect(.clear, in: shape)
+                .background {
+                    shape.fill(.ultraThinMaterial)
+                        .opacity(0.22)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                .overlay {
+                    shape.strokeBorder(
+                        AngularGradient(colors: [
+                            .white.opacity(0.05), tint.opacity(0.55), .clear,
+                            .white.opacity(0.05), tint.opacity(0.62), .clear,
+                            .white.opacity(0.05)
+                        ], center: .center, angle: .degrees(18)),
+                        lineWidth: 1.0
+                    )
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: codex)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
         } else {
-            shape.fill(.ultraThinMaterial).overlay(shape.fill(Theme.card.opacity(0.55)))
+            content.background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Theme.hairline, lineWidth: 0.5).allowsHitTesting(false))
         }
     }
 }
@@ -94,7 +120,7 @@ struct SlimProgress: View {
 }
 
 extension View {
-    func glassCard() -> some View { modifier(GlassCard()) }
+    func glassCard(codex: Bool) -> some View { modifier(GlassCard(codex: codex)) }
     func rowSurface(hovered: Bool = false, attention: Bool = false) -> some View { modifier(RowSurface(hovered: hovered, attention: attention)) }
 }
 
@@ -136,7 +162,7 @@ struct IconButton: View {
     @StateObject private var hover = HoverFlag()
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+            Image(systemName: symbol).font(.system(size: 12, weight: .medium))
                 .foregroundColor(hover.on ? .white : Theme.dim).frame(width: 28, height: 28)
                 .background(Circle().fill(hover.on ? Color.white.opacity(0.12) : Color.clear))
                 .contentShape(Rectangle())

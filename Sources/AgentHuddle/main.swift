@@ -24,8 +24,18 @@ func runHeadlessOnMain() {
     let store = SessionStore()
     let scanner = LiveSessionScanner(store: store)
     scanner.start()
+    let codex = CodexScanner()
+    codex.start()
     let port = HuddleServer.envPort
     let server = HuddleServer(store: store, port: port)
+    if HuddleServer.envDebug {
+        server.getHandlers["/debug/codex"] = { _ in
+            MainActor.assumeIsolated {
+                let data = (try? JSONEncoder().encode(codex.sessions)) ?? Data("[]".utf8)
+                return (200, String(decoding: data, as: UTF8.self))
+            }
+        }
+    }
     server.configureLobby(web: lobbyWebFolder(), pack: nil)
     server.start(
         onReady: { print("Agent Huddle listening on 127.0.0.1:\(port)") },
@@ -62,17 +72,34 @@ final class LobbyMusicPoller {
     }
 }
 
+/// Opening the app again (Spotlight, Finder, Launchpad) while it already runs brings the panel back.
+@MainActor
+final class ReopenDelegate: NSObject, NSApplicationDelegate {
+    var onReopen: () -> Void = {}
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { onReopen(); return true }
+}
+
 @MainActor
 func runApp() -> Never {
     setvbuf(stdout, nil, _IOLBF, 0)
     let app = NSApplication.shared
-    app.setActivationPolicy(.accessory)
+    app.setActivationPolicy(.regular)   // Dock icon: a visible way to reopen it, and computer-use tooling skips accessory apps
     let store = SessionStore()
     let state = UIState()
     let scanner = LiveSessionScanner(store: store)
     scanner.start()
+    let codex = CodexScanner()
+    codex.start()
     let port = HuddleServer.envPort
     let server = HuddleServer(store: store, port: port)
+    if HuddleServer.envDebug {
+        server.getHandlers["/debug/codex"] = { _ in
+            MainActor.assumeIsolated {
+                let data = (try? JSONEncoder().encode(codex.sessions)) ?? Data("[]".utf8)
+                return (200, String(decoding: data, as: UTF8.self))
+            }
+        }
+    }
     let auth = SpotifyAuth(port: port)
     server.configureLobby(web: lobbyWebFolder(), pack: nil)
     server.start(
@@ -90,13 +117,27 @@ func runApp() -> Never {
         MainActor.assumeIsolated { server.noteSongQueued() }
     }
     let dj = DJModel(auth: auth)
-    let panel = PanelController(store: store, state: state, dj: dj)
+    if HuddleServer.envDebug {   // testing without clicking: POST {"text":"skip"} runs the command, GET returns the bubble text
+        server.debugPostHandlers["/debug/dj"] = { body in
+            let text = ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["text"] as? String ?? ""
+            return MainActor.assumeIsolated {
+                guard let c = DJCommand.parse(text) else { return (400, Data("not a command".utf8)) }
+                dj.run(c)
+                return (200, Data("ok".utf8))
+            }
+        }
+        server.getHandlers["/debug/dj"] = { _ in MainActor.assumeIsolated { (200, dj.bubble) } }
+    }
+    let panel = PanelController(store: store, state: state, dj: dj, codex: codex)
     state.window = panel.panel
     installDebugSnapshot(panel.panel)
     let sound = SoundNotifier(store: store, ui: state)
     let presence = PresenceController(store: store, ui: state, panel: panel.panel, server: server)
     let menuBar = MenuBarController(store: store, ui: state, panel: panel.panel, presence: presence)
-    withExtendedLifetime((scanner, server, panel, sound, menuBar, presence, dj, musicPoller, queuedObserver)) { app.run() }
+    let reopen = ReopenDelegate()   // NSApplication.delegate is weak: keep it alive below
+    reopen.onReopen = { if !presence.willHide { presence.toggle() } }
+    app.delegate = reopen
+    withExtendedLifetime((scanner, codex, server, panel, sound, menuBar, presence, dj, musicPoller, queuedObserver, reopen)) { app.run() }
     exit(0)
 }
 

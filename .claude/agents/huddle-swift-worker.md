@@ -23,7 +23,7 @@ Verify, one command at a time (never two swift commands at once):
 1. `swift build`
 2. `swift run huddle-check` — must end `N passed, 0 failed`.
 3. Only if your brief says to ship it: `scripts/make-app.sh`, then
-   `pkill -x AgentHuddle; sleep 1; open dist/AgentHuddle.app` and
+   `pkill -x AgentHuddle; sleep 1; rm -rf /Applications/AgentHuddle.app && cp -R dist/AgentHuddle.app /Applications/ && open /Applications/AgentHuddle.app` and
    `curl -s -m 3 http://127.0.0.1:47821/state` must return JSON.
 
 Report: the diff you made, the real tail of each verification command, and what you could not

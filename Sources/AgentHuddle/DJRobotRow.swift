@@ -102,6 +102,7 @@ final class DJModel: ObservableObject {
     func search() {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !busy else { return }
+        if let cmd = DJCommand.parse(q) { run(cmd); return }
         busy = true
         searchTask = Task {
             defer { if !Task.isCancelled { busy = false } }   // a cancelled search was already reset by close()
@@ -114,6 +115,35 @@ final class DJModel: ObservableObject {
                 guard !Task.isCancelled else { return }
                 say((error as? SpotifyError)?.errorDescription ?? "Search failed 😕"); results = []
             }
+        }
+    }
+
+    /// Plain-text commands from the song box. Closes the card like queueing a song does; the bubble reports the result.
+    func run(_ c: DJCommand) {
+        close()
+        query = ""
+        results = []
+        Task {
+            do {
+                switch c {
+                case .pause: try await api.control("PUT", "pause"); say("paused ⏸️")
+                case .resume: try await api.control("PUT", "play"); say("playing ▶️")
+                case .next: try await api.control("POST", "next"); say("skipped ⏭️")
+                case .previous: try await api.control("POST", "previous"); say("back one ⏮️")
+                case .volume(let v): try await api.setVolume(v); say(v == 0 ? "muted 🔇" : "volume \(v)% 🔊")
+                case .louder, .quieter:
+                    let now = try await api.volume() ?? 50
+                    let v = min(max(now + (c == .louder ? 15 : -15), 0), 100)
+                    try await api.setVolume(v)
+                    say("volume \(v)% " + (c == .louder ? "🔊" : "🔉"))
+                case .queue(let q), .playNow(let q):
+                    guard let t = try await api.search(q).first else { say("couldn't find \"\(q)\" 🤷"); return }
+                    if case .playNow = c { try await api.play(uri: t.uri); say("playing: \(t.name) — \(t.artists) ▶️", seconds: 10) }
+                    else { try await api.queue(uri: t.uri); say(DJLines.queued(track: t.name, artist: t.artists), seconds: 10) }
+                    lastQueuedAt = Date()
+                }
+            } catch is CancellationError {
+            } catch { say((error as? SpotifyError)?.errorDescription ?? "Couldn't do that 😕") }
         }
     }
 
@@ -153,11 +183,11 @@ struct DJRobotRow: View {
                 DJRobotView(live: ui.panelVisible && !ui.collapsed && !reduceMotion)
                     .onTapGesture { dj.toggle() }
                 Button { dj.toggle() } label: {
-                    Text(dj.bubble).font(Theme.body).foregroundColor(.white)
+                    Text(dj.bubble).font(Theme.body).foregroundColor(.primary)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 10).padding(.vertical, 7)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(BubbleShape().fill(spotifyGreen.opacity(0.22)))
+                        .background(BubbleShape().fill(spotifyGreen.opacity(0.12)))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -185,11 +215,11 @@ struct DJRobotRow: View {
 
     private var setupCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Connect Spotify").font(Theme.title).foregroundColor(.white)
+            Text("Connect Spotify").font(Theme.title).foregroundColor(.primary)
             step("1", "Create an app at developer.spotify.com/dashboard")
             step("2", "Add this exact Redirect URI:")
             HStack(spacing: 6) {
-                Text(dj.auth.redirectURI).font(.system(size: 10, design: .monospaced)).foregroundColor(.white)
+                Text(dj.auth.redirectURI).font(.system(size: 10, design: .monospaced)).foregroundColor(.primary)
                     .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 PillButton(label: "Copy", help: "Copy the redirect URI") {
@@ -221,7 +251,7 @@ struct DJRobotRow: View {
 
     private var searchCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            FieldView(placeholder: "song or artist…", label: "Search Spotify for a song or artist", text: Binding(get: { dj.query }, set: { dj.query = $0 }),
+            FieldView(placeholder: "song, artist, skip, pause, volume 40…", label: "Search Spotify for a song or artist", text: Binding(get: { dj.query }, set: { dj.query = $0 }),
                       onSubmit: { dj.search() }, onCancel: { dj.close() })
                 .frame(height: 22).padding(.horizontal, 6)
                 .background(RoundedRectangle(cornerRadius: Theme.insetRadius, style: .continuous).fill(Theme.inset))
@@ -230,7 +260,7 @@ struct DJRobotRow: View {
             ForEach(dj.results) { t in
                 Button { dj.queue(t) } label: {
                     HStack(spacing: 6) {
-                        Text("\(t.name) — \(t.artists)").font(Theme.body).foregroundColor(.white).lineLimit(1)
+                        Text("\(t.name) — \(t.artists)").font(Theme.body).foregroundColor(.primary).lineLimit(1)
                         Spacer(minLength: 4)
                         Text(t.duration).font(Theme.body).foregroundColor(Theme.dim)
                     }
@@ -283,20 +313,23 @@ struct DJRobotView: View {
 
     private func canvas(_ t: Double?) -> some View {
         Canvas { gc, size in Self.draw(&gc, size: size, t: t) }
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(spotifyGreen))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(red: 0.88, green: 0.83, blue: 0.70)))
     }
 
     /// Same drawing language as RobotAvatar (28-unit grid, white head, dark ink face), plus headphones.
     private static func draw(_ gc: inout GraphicsContext, size: CGSize, t: Double?) {
         gc.scaleBy(x: size.width / 28, y: size.height / 28)
-        let ink = Color(white: 0.1), head = Color(white: 0.96)
+        let ink = Color(red: 0.19, green: 0.18, blue: 0.17), head = Color(red: 0.96, green: 0.94, blue: 0.88)
+        let amber = Color(red: 0.87, green: 0.52, blue: 0.18)
         // ~120 bpm: one beat every 0.5 s
         let beat = t.map { sin($0 * 2 * .pi / 0.5) } ?? 0
         var g = gc
         g.translateBy(x: 0, y: CGFloat(abs(beat)) * -1.2 + 0.6)
         g.translateBy(x: 14, y: 17.5); g.rotate(by: .radians(beat * 0.05)); g.translateBy(x: -14, y: -17.5)
-        // head
+        // A broad chassis and side details keep the DJ distinct at widget scale.
+        g.fill(Path(roundedRect: CGRect(x: 8, y: 21, width: 12, height: 4), cornerRadius: 1.5), with: .color(ink.opacity(0.72)))
         g.fill(Path(roundedRect: CGRect(x: 6, y: 11, width: 16, height: 13), cornerRadius: 4), with: .color(head))
+        g.stroke(Path(roundedRect: CGRect(x: 6, y: 11, width: 16, height: 13), cornerRadius: 4), with: .color(ink.opacity(0.32)), lineWidth: 0.8)
         // headband
         var band = Path()
         band.move(to: CGPoint(x: 4.2, y: 17))
@@ -306,7 +339,9 @@ struct DJRobotView: View {
         let pulse = 1 + 0.12 * CGFloat(max(0, beat))
         for x in [2.6, 21.6] {
             let w = 3.8 * pulse
-            g.fill(Path(roundedRect: CGRect(x: x + (x < 10 ? 3.8 - w : 0), y: 14.5, width: w, height: 7.5), cornerRadius: 1.8), with: .color(ink))
+            let cup = CGRect(x: x + (x < 10 ? 3.8 - w : 0), y: 14.5, width: w, height: 7.5)
+            g.fill(Path(roundedRect: cup, cornerRadius: 1.8), with: .color(ink))
+            g.fill(Path(roundedRect: cup.insetBy(dx: 0.8, dy: 1), cornerRadius: 1), with: .color(amber))
         }
         // eyes: blink about every 3 s
         let blink = t.map { 1 - (fmod($0, 3) < 0.12 ? 0.9 : 0) } ?? 1
@@ -325,6 +360,21 @@ struct DJRobotView: View {
 // MARK: text field that can take keys in the non-activating panel
 
 private final class FocusField: NSTextField {
+    /// The app has no Edit menu, so Cmd+V/C/X/A/Z would go nowhere: handle them here.
+    override func performKeyEquivalent(with e: NSEvent) -> Bool {
+        guard e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, let ed = currentEditor() as? NSTextView,
+              let c = e.charactersIgnoringModifiers else { return super.performKeyEquivalent(with: e) }
+        switch c {
+        case "v": ed.paste(nil)
+        case "c": ed.copy(nil)
+        case "x": ed.cut(nil)
+        case "a": ed.selectAll(nil)
+        case "z": ed.undoManager?.undo()
+        default: return super.performKeyEquivalent(with: e)
+        }
+        return true
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         DispatchQueue.main.async { [weak self] in   // the panel can become key without activating the app
@@ -347,9 +397,9 @@ struct FieldView: NSViewRepresentable {
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.textColor = .white
+        f.textColor = .labelColor
         f.font = .systemFont(ofSize: 11)
-        f.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.foregroundColor: NSColor(white: 1, alpha: 0.5), .font: NSFont.systemFont(ofSize: 11)])
+        f.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [.foregroundColor: NSColor.secondaryLabelColor, .font: NSFont.systemFont(ofSize: 11)])
         f.setAccessibilityLabel(label)
         f.delegate = context.coordinator
         f.cell?.isScrollable = true

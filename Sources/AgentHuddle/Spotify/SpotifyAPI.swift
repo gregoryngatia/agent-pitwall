@@ -42,15 +42,49 @@ final class SpotifyAPI {
         return j["is_playing"] as? Bool ?? false
     }
 
+    /// Playback controls: PUT pause|play, POST next|previous. Needs Premium and an active device.
+    func control(_ method: String, _ action: String) async throws {
+        _ = try await call(method, URL(string: "https://api.spotify.com/v1/me/player/\(action)")!)
+    }
+
+    /// Plays one track right now (PUT /me/player/play). shortcut: replaces the current playlist context, so playback stops after the track; upgrade by queue+next once Spotify's queue is read back.
+    func play(uri: String) async throws {
+        guard let device = try await deviceID() else { throw SpotifyError.noDevice }   // a device named explicitly also works when Spotify is open but idle
+        _ = try await call("PUT", PKCE.queryURL("https://api.spotify.com/v1/me/player/play", [URLQueryItem(name: "device_id", value: device)])!,
+                           body: Data(#"{"uris":["\#(uri)"]}"#.utf8))
+        NotificationCenter.default.post(name: .huddleSongQueued, object: nil)
+    }
+
+    /// The active device, else the first one Spotify allows commands on. nil means Spotify is not open anywhere.
+    func deviceID() async throws -> String? {
+        let (_, data) = try await call("GET", URL(string: "https://api.spotify.com/v1/me/player/devices")!)
+        let all = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["devices"] as? [[String: Any]] ?? []
+        let usable = all.filter { $0["is_restricted"] as? Bool != true }
+        return (usable.first { $0["is_active"] as? Bool == true } ?? usable.first)?["id"] as? String
+    }
+
+    func setVolume(_ percent: Int) async throws {
+        _ = try await call("PUT", PKCE.queryURL("https://api.spotify.com/v1/me/player/volume",
+                                                [URLQueryItem(name: "volume_percent", value: String(min(max(percent, 0), 100)))])!)
+    }
+
+    /// Current device volume, nil when nothing is playing or the device hides it.
+    func volume() async throws -> Int? {
+        let (s, data) = try await call("GET", URL(string: "https://api.spotify.com/v1/me/player")!)
+        guard s != 204, let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        return (j["device"] as? [String: Any])?["volume_percent"] as? Int
+    }
+
     /// One automatic refresh-and-retry on 401.
-    private func call(_ method: String, _ url: URL) async throws -> (Int, Data) {
+    private func call(_ method: String, _ url: URL, body: Data? = nil) async throws -> (Int, Data) {
         for attempt in 0..<2 {
             let t = try await auth.token(forceRefresh: attempt == 1)
             var r = URLRequest(url: url)
             r.httpMethod = method
             r.timeoutInterval = 15
             r.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
-            if method == "POST" { r.httpBody = Data() }   // empty body so the request carries Content-Length: 0 (else 411)
+            if method == "POST" || method == "PUT" { r.httpBody = body ?? Data() }
+            if body != nil { r.setValue("application/json", forHTTPHeaderField: "Content-Type") }   // empty body so the request carries Content-Length: 0 (else 411)
             let (data, resp): (Data, URLResponse)
             do { (data, resp) = try await URLSession.shared.data(for: r) } catch { throw SpotifyError.from(error) }
             let s = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -58,6 +92,7 @@ final class SpotifyAPI {
             switch s {
             case 200..<300: return (s, data)
             case 401 where attempt == 0: continue
+            case 502...504 where attempt == 0: try? await Task.sleep(nanoseconds: 700_000_000); continue   // Spotify's gateway hiccups are usually momentary
             case 401: throw SpotifyError.loginExpired
             case 429: throw SpotifyError.rateLimited(Int((resp as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After") ?? ""))
             default: throw Self.map(s, data)

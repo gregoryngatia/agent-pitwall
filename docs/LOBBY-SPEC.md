@@ -224,5 +224,9 @@ built: beds stay empty unless the manifest dev pack is exercised by a debug togg
 
 ## Not in this build
 
-Free-roaming or walking characters, 3D, Codex session wiring, usage-limit detection, DJ plain-text
+SCRAPPED by the user on 2026-11-17: robots that walk around, real game mechanics where the user
+moves and things respond, and endless sharp zoom. The lobby stays a pan, zoom and click-to-focus
+scene with robots animating in place.
+
+Also not in this build: 3D, Codex session wiring, usage-limit detection, DJ plain-text
 commands (rules-first, specified separately), sound.

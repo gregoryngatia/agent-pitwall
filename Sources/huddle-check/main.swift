@@ -911,10 +911,65 @@ func desktopLinkChecks() {
     try? FileManager.default.removeItem(at: root)
 }
 
+
+func codexChecks() {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let now = Date(), c = Calendar.current.dateComponents([.year, .month, .day], from: Date())
+    let dir = root.appendingPathComponent(String(format: "%04d/%02d/%02d", c.year!, c.month!, c.day!))
+    try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let file = dir.appendingPathComponent("test.jsonl")
+    let meta = #"{"type":"session_meta","payload":{"id":"test","cwd":"/tmp/project","source":"vscode"}}"#
+    let started = #"{"type":"event_msg","payload":{"type":"task_started"}}"#
+    let done = #"{"type":"event_msg","payload":{"type":"task_complete"}}"#
+    let aborted = #"{"type":"event_msg","payload":{"type":"turn_aborted"}}"#
+    let limit = #"{"timestamp":"2026-11-18T10:19:41.749Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":10,"window_minutes":300},"secondary":{"used_percent":56,"window_minutes":10080}}}}"#
+    func write(_ lines: [String]) { try! (lines.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8) }
+    write([meta, started, limit])
+    var result = CodexScanner.read(root: root, now: now)
+    check("Codex started and title", result.0.first?.status == .working && result.0.first?.title == "project")
+    check("Codex rate limit fractional timestamp", result.1 == "10% · 5h  56% · week")
+    write([meta, started, done]); result = CodexScanner.read(root: root, now: now)
+    check("Codex completed is idle", result.0.first?.activity == "idle")
+    write([meta, started, aborted]); result = CodexScanner.read(root: root, now: now)
+    check("Codex aborted is idle", result.0.first?.activity == "idle")
+    write([meta]); result = CodexScanner.read(root: root, now: now)
+    check("Codex missing turn event is unknown", result.0.first?.activity == "state unknown")
+    let filler = #"{"type":"response_item","payload":{"type":"ignored","text":""# + String(repeating: "x", count: 650_000) + #""}}"#
+    write([meta, started, filler]); var cache: [String: CodexScanner.CachedState] = [:]
+    result = CodexScanner.read(root: root, now: now, cache: &cache)
+    check("Codex recovers start before large tail", result.0.first?.activity == "working")
+    let append = try! FileHandle(forWritingTo: file); try! append.seekToEnd(); try! append.write(contentsOf: Data((filler + "\n").utf8)); try! append.close()
+    result = CodexScanner.read(root: root, now: now, cache: &cache)
+    check("Codex retains state across append", result.0.first?.activity == "working")
+    write([meta, done, filler]); result = CodexScanner.read(root: root, now: now, cache: &cache)
+    check("Codex replacement invalidates cached state", result.0.first?.activity == "idle")
+    let sub = #"{"type":"session_meta","payload":{"id":"sub","source":{"subagent":{"thread_spawn":{}}}}}"#
+    write([sub, started]); check("Codex skips subagents", CodexScanner.read(root: root, now: now).0.isEmpty)
+    let data = Data(("partial\n" + started + "\n" + String(repeating: "x", count: 615000) + "\n{bad}\n").utf8)
+    check("Codex skips partial oversized malformed lines", CodexScanner.parseLines(data, dropFirst: true).count == 1)
+}
+
+codexChecks()
 await storeChecks()
 await endedChecks()
 spotifyChecks()
+func djCommandChecks() {
+    let cases: [(String, DJCommand?)] = [
+        ("pause", .pause), ("Stop the music!", .pause), ("play", .resume), ("  Resume ", .resume),
+        ("skip", .next), ("next song", .next), ("please skip", .next), ("skip it please", .next),
+        ("previous", .previous), ("go back", .previous),
+        ("louder", .louder), ("turn it down", .quieter), ("mute", .volume(0)),
+        ("volume 40", .volume(40)), ("set the volume to 75%", .volume(75)), ("vol 250", .volume(100)),
+        ("play daft punk", .playNow("daft punk")), ("queue Blinding Lights", .queue("blinding lights")), ("add sicko mode", .queue("sicko mode")),
+        ("play daft punk now", .playNow("daft punk")), ("hey dj play now sicko mode", .playNow("sicko mode")), ("queue gimmick gunna now", .playNow("gimmick gunna")),
+        ("play gimmick gunna", .playNow("gimmick gunna")), ("play stop", .playNow("stop")), ("daft punk", nil), ("blinding lights", nil), ("play ", .resume), ("", nil), ("   ", nil),
+    ]
+    for (text, want) in cases { check("DJ command \"\(text)\"", DJCommand.parse(text) == want) }
+}
+
 scannerChecks()
+djCommandChecks()
 lobbyChecks()
 presenceChecks()
 desktopLinkChecks()

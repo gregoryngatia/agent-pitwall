@@ -127,3 +127,7 @@ HUDDLE_PORT=47822 HUDDLE_DEBUG=1 HUDDLE_LOBBY_PACK="$PWD/lobby-dev" HUDDLE_LOBBY
 ```
 
 Then open `http://127.0.0.1:47822/lobby` (and `/lobby/selftest`). `POST /debug/lobby {"slot":"booth","state":"hype","character":"dj"}` forces a slot's state.
+
+## Codex monitoring
+
+The Codex tab watches recent local Codex session logs read-only. It cannot answer questions or approve requests. The scanner recovers the latest recorded turn event by reading backwards in bounded chunks; status is unknown if no such event exists. A recorded turn is not proof that the app is still running; chats disappear after 20 minutes without log writes. Rate limits are shown only when available in recent logs.
