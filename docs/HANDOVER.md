@@ -154,8 +154,9 @@ Facts that were only in those chats or the README, recorded here:
   to use 47850 and never to run `scripts/make-app.sh` or touch `/Applications`.
 - Lobby: exact per-milestone state is in `Sources/AgentHuddle/LobbyWeb/STATUS.md`. Milestones 4-6
   were never loaded in a browser; the app window (WKWebView, "Open Lobby" menu item) is not started.
-- Never tested live: "In app" hand-back, usage-limit detection, Launch at Login across a real
-  restart. (Jump arrow and Codex robots passed live on 2026-11-25, see the tests below.)
+- Never tested live: usage-limit detection (cannot be tested on demand, see the second live-tests
+  note below) and Launch at Login across a real restart (pending, same note). ("In app" hand-back,
+  `/ui-snapshot` with Codex, jump arrow and Codex robots passed live on 2026-11-25.)
 - Codex has three worktrees at `~/.codex/worktrees/{4103,97b6,e32b}/agent-huddle`, all on eb3e888
   with uncommitted edits: 4103 lobby page (`index.html`, `main.js`, `style.css` differ from main),
   97b6 widget files (four differ from main; which side is newer was not checked), e32b
@@ -194,6 +195,33 @@ Live tests on 2026-11-25, installed app built from 7f3f7f6, with the user:
   lists Codex sessions (only the panel reads `CodexScanner`), so a Codex chat cannot be checked
   through `/state`. The `live` variant was not needed. Test copy killed; the real app stayed in
   normal mode (`/debug/decide` 404, `/state` 200).
+
+Second live-test round, 2026-11-25 (installed app built from cce6892, tested with the user):
+- `/ui-snapshot` with Codex: PASSED. Skill followed as written (default variant, test copy on 47822,
+  `HUDDLE_START_CODEX=1`). `/state` `codex` was empty at first; after the user sent a Codex message
+  both the real app and the copy listed "spotify-uk-rap-handover" as `working`. The fresh PNG
+  (checked by mtime) shows the Codex tab selected with limits "1% · 5h  25% · week" and that robot
+  with status working. Test copy killed. Side observation: the copy's DJ row says "Tap me to connect
+  Spotify" (a bare binary, not the .app; not investigated).
+- "In app" hand-back: PASSED. Started `claude --permission-mode default` in `sandbox/` (hooks from
+  `sandbox/.claude/settings.json`), asked it to create a file, the widget showed Allow / Deny / In app,
+  the user clicked In app, the card left the widget and Claude Code showed its own permission prompt in
+  the terminal. Code path: `SessionStore.passthrough` answers the held hook with empty Data
+  (`HookResponses.passthrough`). Not checked: which button the user pressed on the terminal prompt
+  afterwards (no `hello.txt` is left in `sandbox/`); the timeout passthrough after 540 s.
+- Usage-limit detection: COULD NOT BE TESTED. For Claude sessions it is not built: `LOBBY-SPEC.md:188`
+  says "Usage-limit detection is not built: beds stay empty", and a grep of `Sources/` finds no
+  detection (the check "director: beds stay empty" covers it). The only limit code reads Codex
+  `rate_limits` into the "x% · 5h  y% · week" label (`CodexScanner.swift:107`), already seen live.
+  The only debug way to fill a bed is `POST /debug/lobby` (manual slot override, needs the lobby pack),
+  which tests drawing, not detection. To test detection it first has to be built (decide what text or
+  hook field means "limit hit"), then it needs a real limit hit or a recorded transcript of one.
+- Launch at Login: setting read without changing it: `AgentHuddle --login-item status` prints
+  "login item: on" (`SMAppService.mainApp`, `main.swift:149`, menu item in `MenuBar.swift`). Across a
+  real restart: PENDING. The user chose to restart/log out right after this note was written; the result is
+  not known yet. After login check: widget visible, `curl -s -m 3 http://127.0.0.1:47821/state` answers, `/debug/decide` 404,
+  `pgrep -x AgentHuddle` shows one process. Then replace this line with passed/failed.
+- End state: `/debug/decide` 404, `/state` 200, no test copy running, nothing committed.
 
 Codex gaps fixed, 2026-11-25 (uncommitted on top of fa8bda7, installed in `/Applications`):
 - `/ui-snapshot` skill now says to add `HUDDLE_START_CODEX=1` (needs `HUDDLE_DEBUG=1`) in both variants.
