@@ -9,6 +9,10 @@ The panel cannot be screenshotted from outside. In debug mode (`HUDDLE_DEBUG=1`)
 its panel to `$(getconf DARWIN_USER_TEMP_DIR)agent-huddle-snapshot.png` when it receives `SIGUSR1`
 (see `Sources/AgentHuddle/DebugSnapshot.swift`). `--headless` has no panel, so it cannot be used here.
 
+Codex robots sit behind the panel's Claude/Codex toggle, so a snapshot shows the Claude tab. To
+capture Codex robots, add `HUDDLE_START_CODEX=1` to the start command in either variant below (it
+only works together with `HUDDLE_DEBUG=1`; see `Sources/AgentHuddle/HuddleView.swift`).
+
 ## Default: a test copy beside the real widget
 
 Leaves the user's running app alone.

@@ -591,6 +591,16 @@ check("question answer JSON echoes questions and answers",
     check("/debug/presence → 404 when debug off", ((try? await URLSession.shared.data(for: rp))?.1 as? HTTPURLResponse)?.statusCode == 404)
     let stNo = (try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port2)/state")!))?.0 ?? Data()
     check("/state has no presence without a provider", !String(decoding: stNo, as: UTF8.self).contains("presence"))
+    check("/state has an empty codex array without a provider",
+          (((try? JSONSerialization.jsonObject(with: stNo)) as? [String: Any])?["codex"] as? [Any])?.isEmpty == true)
+    s2.codexProvider = { [Session(id: "cx-1", cwd: "/tmp/proj", title: "proj", entrypoint: .unknown, status: .working,
+                                  activity: "working", colorIndex: 0, lastEventAt: Date())] }
+    let stCx = (try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port2)/state")!))?.0 ?? Data()
+    let stCxJ = (try? JSONSerialization.jsonObject(with: stCx)) as? [String: Any]
+    let cx = stCxJ?["codex"] as? [[String: Any]]
+    check("/state lists the Codex session under codex, not sessions", cx?.count == 1 && cx?[0]["id"] as? String == "cx-1"
+          && cx?[0]["status"] as? String == "working" && cx?[0]["cwd"] as? String == "/tmp/proj" && cx?[0]["lastEventAt"] is String
+          && !((stCxJ?["sessions"] as? [[String: Any]])?.contains { $0["id"] as? String == "cx-1" } ?? true))
     s2.presenceProvider = { PresenceSnapshot(mode: "dim", awake: false, visible: true, alpha: 0.18, clickThrough: true, userHidden: false) }
     let stYes = (try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port2)/state")!))?.0 ?? Data()
     let pj = ((try? JSONSerialization.jsonObject(with: stYes)) as? [String: Any])?["presence"] as? [String: Any]

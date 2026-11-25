@@ -58,7 +58,8 @@ Claude Code session --(http hook, POST JSON)--> HuddleServer (127.0.0.1:47821) -
 - Reject any request that carries an `Origin` header with 403 (blocks web pages from talking to it).
 - Routes:
   - `POST /hook` — body is the Claude Code hook JSON; route on its `hook_event_name` field.
-  - `GET /state` — JSON snapshot of the store (for scripts and checks).
+  - `GET /state` — JSON snapshot of the store (for scripts and checks): `sessions` (Claude Code) and
+    `codex` (the Codex chats the panel's `CodexScanner` currently shows, same `Session` fields; `[]` when none).
   - `POST /debug/decide` — only when env `HUDDLE_DEBUG=1`; body `{"id": "...", "action": "allow|deny|passthrough", "answers": {...}?}`.
     Lets scripts resolve a pending request without clicking. Returns 404 when debug is off.
 - Unknown route 404; malformed JSON 400. Never crash on bad input.

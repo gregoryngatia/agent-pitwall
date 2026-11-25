@@ -195,6 +195,15 @@ Live tests on 2026-11-25, installed app built from 7f3f7f6, with the user:
   through `/state`. The `live` variant was not needed. Test copy killed; the real app stayed in
   normal mode (`/debug/decide` 404, `/state` 200).
 
+Codex gaps fixed, 2026-11-25 (uncommitted on top of fa8bda7, installed in `/Applications`):
+- `/ui-snapshot` skill now says to add `HUDDLE_START_CODEX=1` (needs `HUDDLE_DEBUG=1`) in both variants.
+- `GET /state` has a top-level `codex` array (same `Session` fields; `[]` when none). The server's
+  new `codexProvider` returns the panel's own `CodexScanner.sessions` (set in `runApp` and headless),
+  so no second scan. SPEC updated (README does not document the shape). 2 new checks, 325 pass.
+- Verified live: after install `/state` listed the Codex chat "spotify-uk-rap-handover" (idle);
+  `/debug/decide` 404. Not verified: a Codex chat with status `working` through `/state` (only the
+  check covers it); the skill note was not exercised with a fresh snapshot.
+
 Keychain prompt, 2026-11-25: stable signing was tried and does NOT stop it.
 - Done: a self-signed certificate "Agent Huddle Local Signing" is in the user's login keychain
   (created with `/usr/bin/openssl`; Homebrew openssl's p12 fails to import), and

@@ -15,6 +15,8 @@ public final class HuddleServer {
 
     /// Set by the app; GET /state adds its result as "presence".
     public var presenceProvider: (() -> PresenceSnapshot)?
+    /// Set by the app to the panel's CodexScanner result; GET /state lists it as "codex" (empty when unset).
+    public var codexProvider: (() -> [Session])?
 
     // Lobby (web page + pack files). Set by configureLobby.
     private var lobbyWeb: URL?
@@ -194,8 +196,8 @@ public final class HuddleServer {
             let enc = JSONEncoder()
             enc.dateEncodingStrategy = .iso8601
             enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-            struct Out: Encodable { let sessions: [Session]; let presence: PresenceSnapshot? }
-            respond(c, 200, (try? enc.encode(Out(sessions: store.sessions, presence: presenceProvider?()))) ?? Data())
+            struct Out: Encodable { let sessions: [Session]; let codex: [Session]; let presence: PresenceSnapshot? }
+            respond(c, 200, (try? enc.encode(Out(sessions: store.sessions, codex: codexProvider?() ?? [], presence: presenceProvider?()))) ?? Data())
         case ("POST", "/debug/decide") where debug:
             let out = decide(r.body)
             respond(c, out.status, out.body)

@@ -28,6 +28,7 @@ func runHeadlessOnMain() {
     codex.start()
     let port = HuddleServer.envPort
     let server = HuddleServer(store: store, port: port)
+    server.codexProvider = { codex.sessions }
     if HuddleServer.envDebug {
         server.getHandlers["/debug/codex"] = { _ in
             MainActor.assumeIsolated {
@@ -92,6 +93,7 @@ func runApp() -> Never {
     codex.start()
     let port = HuddleServer.envPort
     let server = HuddleServer(store: store, port: port)
+    server.codexProvider = { codex.sessions }
     if HuddleServer.envDebug {
         server.getHandlers["/debug/codex"] = { _ in
             MainActor.assumeIsolated {
