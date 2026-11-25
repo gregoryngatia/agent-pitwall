@@ -982,7 +982,26 @@ func djCommandChecks() {
     for (text, want) in cases { check("DJ command \"\(text)\"", DJCommand.parse(text) == want) }
 }
 
+func tokenFileChecks() {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("huddle-tokenfile-\(UUID().uuidString)/AgentHuddle")
+    defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+    let url = root.appendingPathComponent(TokenFile.name)
+    func mode(_ path: String) -> Int { ((try? FileManager.default.attributesOfItem(atPath: path))?[.posixPermissions] as? Int) ?? -1 }
+    check("token file: missing reads as missing", TokenFile.read(root: root) == .missing)
+    let ok = (try? TokenFile.write("abc-123", root: root)) != nil
+    check("token file: round trip", ok && TokenFile.read(root: root) == .token("abc-123"))
+    check("token file: file mode 0600", mode(url.path) == 0o600)
+    check("token file: folder mode 0700", mode(root.path) == 0o700)
+    chmod(url.path, 0o644); chmod(root.path, 0o755)
+    let ok2 = (try? TokenFile.write("def-456", root: root)) != nil
+    check("token file: rewrite restores 0600 and 0700", ok2 && mode(url.path) == 0o600 && mode(root.path) == 0o700 && TokenFile.read(root: root) == .token("def-456"))
+    check("token file: no temp files left", (try? FileManager.default.contentsOfDirectory(atPath: root.path)) == [TokenFile.name])
+    TokenFile.delete(root: root)
+    check("token file: delete", TokenFile.read(root: root) == .missing && !FileManager.default.fileExists(atPath: url.path))
+}
+
 scannerChecks()
+tokenFileChecks()
 djCommandChecks()
 lobbyChecks()
 presenceChecks()

@@ -181,8 +181,45 @@ Tests on 2026-11-25, after commit 0e19d14 (313 checks pass):
 - A `HOME=` override does not redirect the app (`homeDirectoryForCurrentUser` ignores it), so a
   test copy always reads the real `~/.codex/sessions`.
 
+Keychain prompt, 2026-11-25: stable signing was tried and does NOT stop it.
+- Done: a self-signed certificate "Agent Huddle Local Signing" is in the user's login keychain
+  (created with `/usr/bin/openssl`; Homebrew openssl's p12 fails to import), and
+  `scripts/make-app.sh` signs with it when present, else ad-hoc. The app's designated requirement
+  is now stable: `identifier "dev.agenthuddle.app" and certificate leaf = H"7d97…f508"`.
+- Tested: installed a second build with a different cdhash and the same identity. macOS asked for
+  the Keychain password again (user confirmed).
+- Why: the Spotify item (`dev.agenthuddle.spotify`) has a second gate, the `partition_id` list, and
+  for any app without an Apple team id its entries are `cdhash:<hash>`, one per build. Seen with
+  `security dump-keychain -a`. A self-signed certificate has no team id, so every new build still
+  has to be approved. The application list did accept the stable requirement.
+- Real fixes: (a) CHOSEN AND DONE 2026-11-25 (see the note at the end), keep the refresh token in a private file (mode 0600) under
+  Application Support instead of the Keychain: no prompts, but any program running as the user
+  could read it, and SPEC changes; (b) a paid Apple Developer ID, which gives a team id;
+  (c) leave it, the prompt only comes after a rebuild.
+- State: clean build of a2e9e08 plus the signing change is installed (cdhash 002d1c28…, already
+  approved). `scripts/make-app.sh` change is uncommitted and its comment overstates what it does.
+
 Not this project, though opened in this folder: the chat "Could you move this chat into its own
 project..." (sidebar group "gta clipping"). Its plan: a free clipping pipeline on this Mac with
 yt-dlp and ffmpeg (installed), whisper.cpp (not installed) only on windows around loudness spikes,
 Ollama to pick moments, and a later test of ffmpeg versus Remotion captions on one 30-second clip.
 Remotion is free for individuals and companies of up to 3 people. Nothing was installed or built.
+
+Spotify token moved out of the Keychain, 2026-11-25 (option (a) above; uncommitted).
+- Done: the refresh token lives in `~/Library/Application Support/AgentHuddle/spotify-refresh-token`
+  (folder 0700, file 0600, written via a 0600 temp file + rename). Helper `HuddleCore/TokenFile.swift`
+  with `root:`; 7 new checks, `swift run huddle-check` = 323 passed, 0 failed. `SpotifyAuth` reads
+  and writes only the file; `keychainUnreadable` became `tokenUnreadable`, `SpotifyError.keychain`
+  became `.tokenSave`. On launch without the file it tries the old Keychain item exactly once
+  (UserDefaults `spotifyKeychainMigrated`), writes the file, deletes the item. `SecItem*` remains only
+  in that migration path. `scripts/make-app.sh` reverted to ad-hoc signing; the certificate "Agent
+  Huddle Local Signing" was deleted from the login keychain (user approved).
+- Verified with the user: migration ran (file 600, non-zero; `security find-generic-password -s
+  dev.agenthuddle.spotify` finds nothing); Spotify connected after restart; a proof build with a
+  different cdhash (a8f98f02… → 6061e908…) showed no prompt and Spotify stayed connected. Clean build
+  (cdhash a8f98f02…) is installed in normal mode, `/state` answers.
+- Not verified: a token refresh that returns a new refresh token (file rewrite in the live app; the
+  helper's rewrite is covered by checks); Disconnect deleting the file; the Deny path on the
+  migration prompt (flag is set anyway, the old item stays orphaned and the user reconnects);
+  the user's first answer to the migration prompt was "run it again", so whether the prompt actually
+  appeared on that launch is not confirmed, only that migration succeeded.

@@ -30,7 +30,7 @@ this project, what to do next, and the working recipes.
   points at it) is `/Applications/AgentHuddle.app`. Install and restart with
   `pkill -x AgentHuddle; sleep 1; rm -rf /Applications/AgentHuddle.app && cp -R dist/AgentHuddle.app /Applications/ && open /Applications/AgentHuddle.app`,
   then `curl -s http://127.0.0.1:47821/state`.
-- A rebuild changes the app's signature, so macOS asks the user for Keychain access again. Tell them.
+- The Spotify refresh token is a private file, not a Keychain item, so a rebuild does not trigger a Keychain prompt.
 
 ## Hard rules
 

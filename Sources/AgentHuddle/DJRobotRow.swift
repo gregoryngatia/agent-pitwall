@@ -39,7 +39,7 @@ final class DJModel: ObservableObject {
     var bubble: String {
         if let t = transient { return t }
         if auth.checking { return line }
-        if !auth.connected && auth.keychainUnreadable { return auth.loginMessage ?? "Couldn't read the Spotify login from your Keychain — tap to reconnect" }
+        if !auth.connected && auth.tokenUnreadable { return auth.loginMessage ?? "Couldn't read the saved Spotify login — tap to reconnect" }
         if !auth.connected { return auth.loginMessage ?? "Tap me to connect Spotify, then I can queue your songs 🔌" }
         return line
     }

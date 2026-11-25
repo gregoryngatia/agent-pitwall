@@ -34,7 +34,7 @@ The server listens on `127.0.0.1:47821`. Set `HUDDLE_PORT` to use another port. 
 - **It gets out of your way:** after a few seconds with nothing needing you, the panel fades (Dim, about 18% opacity) and lets clicks pass through to whatever is underneath, so you can read behind it. Rest the pointer on it for half a second to wake it. It also stays awake while you type in the DJ search box. Change this in the menu: "Fade when idle" > Off / Dim / Hidden.
 - **It never misses a prompt:** when a session needs a permission or an answer, the panel wakes (and appears, even if you hid it) and stays until you answer, then hides again a few seconds later if you had hidden it. Status changes and tool activity do not wake it, on purpose.
 - **Quit:** the power button in the panel header, or "Quit Agent Huddle" in the menu bar menu.
-- **After rebuilding the app,** macOS asks for your Mac login password again (Keychain, for the Spotify login). Choose Always Allow. To install a rebuilt copy: quit the widget, then `scripts/make-app.sh`, then replace `/Applications/AgentHuddle.app` with `dist/AgentHuddle.app` (delete the old one first, or Finder's Replace), then `open /Applications/AgentHuddle.app`.
+- **To install a rebuilt copy:** quit the widget, then `scripts/make-app.sh`, then replace `/Applications/AgentHuddle.app` with `dist/AgentHuddle.app` (delete the old one first, or Finder's Replace), then `open /Applications/AgentHuddle.app`.
 
 ## Menu bar, sound, launch at login
 
@@ -57,12 +57,12 @@ Then tap the robot, type a song or artist, press Return, and click a result to q
 
 What is stored where:
 
-- Refresh token: macOS Keychain only (generic password, service `dev.agenthuddle.spotify`).
+- Refresh token: the file `~/Library/Application Support/AgentHuddle/spotify-refresh-token` (mode 600, folder 700). Any program running as you can read it; in exchange a rebuild never asks for your Keychain password. Older versions kept it in the Keychain; the first launch of this version moves it over once (one last Keychain prompt).
 - Access token: memory only, never written to disk.
 - Client ID: UserDefaults (it is not a secret). There is no client secret anywhere (PKCE).
 - Tokens and the login code are never logged.
 
-Disconnect: "Disconnect" in the expanded card deletes the Keychain item. You can also revoke the app at https://www.spotify.com/account/apps.
+Disconnect: "Disconnect" in the expanded card deletes that file. You can also revoke the app at https://www.spotify.com/account/apps.
 
 ## Try it without Claude
 

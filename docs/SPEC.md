@@ -152,13 +152,13 @@ The panel must not cover the screen when it is not needed. Logic is the pure `Pr
 - User-hidden + a pending request: the panel shows awake, and hides again 3 s after nothing is pending.
   A held request blocks a Claude session for up to 540 s, so it must never stay hidden.
 - Debug only: `GET /state` has a `presence` object; `POST /debug/presence` `{"pointerInside":bool|null}` or
-  `{"action":"hotkey"}`; `HUDDLE_IDLE_MODE` overrides the mode. Debug copies skip the Keychain read.
+  `{"action":"hotkey"}`; `HUDDLE_IDLE_MODE` overrides the mode. Debug copies skip the launch read of the Spotify token.
 
 ### DJ robot
 
 - Last row of the panel (below all sessions, also when there are none); menu bar toggle "Hide/Show DJ Robot" (UserDefaults `djEnabled`, default shown).
 - Bubble line: new on every expand/show and every 25 s while visible, never equal to the previous one; lines and the context picker live in `HuddleCore/DJLines.swift`.
-- Spotify: Authorization Code + PKCE (`HuddleCore/PKCE.swift`, `AgentHuddle/Spotify/`). Redirect `http://127.0.0.1:<port>/spotify/callback`, served through `HuddleServer.getHandlers` (generic GET extension point; Host/Origin checks apply). Refresh token in Keychain only, access token in memory, client ID in UserDefaults, no client secret. Scopes `user-modify-playback-state user-read-playback-state`. Endpoints: `GET /v1/search?type=track&limit=5`, `POST /v1/me/player/queue?uri=`.
+- Spotify: Authorization Code + PKCE (`HuddleCore/PKCE.swift`, `AgentHuddle/Spotify/`). Redirect `http://127.0.0.1:<port>/spotify/callback`, served through `HuddleServer.getHandlers` (generic GET extension point; Host/Origin checks apply). Refresh token in `~/Library/Application Support/AgentHuddle/spotify-refresh-token` (folder 0700, file 0600, atomic write; `HuddleCore/TokenFile.swift`; any program running as the user can read it, accepted 2026-11-25 to end Keychain prompts after rebuilds). On first launch without that file the app moves the token from the old Keychain item once (UserDefaults `spotifyKeychainMigrated`) and never calls `SecItem*` again. Access token in memory, client ID in UserDefaults, no client secret. Scopes `user-modify-playback-state user-read-playback-state`. Endpoints: `GET /v1/search?type=track&limit=5`, `POST /v1/me/player/queue?uri=`.
 - Ended session rows are removed 60 s after they ended (`SessionStore.endedRemoveAfter`).
 - `HUDDLE_DEBUG=1`: red TEST tag in the header and the panel pins top-left.
 

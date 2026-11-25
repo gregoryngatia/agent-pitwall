@@ -22,8 +22,7 @@ Leaves the user's running app alone.
 6. Always, even after a failure: `pkill -f '.build/debug/AgentHuddle'`.
 
 The copy receives no hook events (hooks post to 47821), so it may show fewer sessions than the
-real widget. The debug binary has a different signature, so macOS may ask for Keychain access;
-tell the user if you start it.
+real widget.
 
 ## `live`: the real app, in debug mode
 

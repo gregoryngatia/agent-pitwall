@@ -1,6 +1,6 @@
 ---
 name: ship-app
-description: Build dist/AgentHuddle.app, restart the running widget, confirm /state answers, and warn about the Keychain prompt.
+description: Build dist/AgentHuddle.app, restart the running widget, and confirm /state answers.
 disable-model-invocation: true
 ---
 
@@ -18,8 +18,6 @@ failure and report its real output; do not restart the app on a failed step.
 
 Then tell the user:
 - the check count and that `/state` answered;
-- the rebuild changed the app's signature, so macOS will ask for Keychain access again and they
-  need to allow it;
 - the app is in normal mode (no TEST tag). If `HUDDLE_DEBUG` was set anywhere, say so.
 
 Do not commit.

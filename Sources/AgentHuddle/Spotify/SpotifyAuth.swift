@@ -4,7 +4,7 @@ import Security
 import HuddleCore
 
 enum SpotifyError: LocalizedError {
-    case notConnected, loginExpired, noDevice, notPremium, rateLimited(Int?), offline, keychain(OSStatus), other(String)
+    case notConnected, loginExpired, noDevice, notPremium, rateLimited(Int?), offline, tokenSave, other(String)
     var errorDescription: String? {
         switch self {
         case .notConnected: return "Spotify isn't connected yet. Tap me to set it up 🔌"
@@ -13,7 +13,7 @@ enum SpotifyError: LocalizedError {
         case .notPremium: return "Queueing needs Spotify Premium 😔"
         case .rateLimited(let s): return "Spotify says slow down, try again in \(s ?? 5)s 🐢"
         case .offline: return "Can't reach Spotify, check your connection 📡"
-        case .keychain(let c): return "Couldn't save the Spotify login to your Keychain (code \(c)) 🔐"
+        case .tokenSave: return "Couldn't save the Spotify login to disk 💾"
         case .other(let m): return m
         }
     }
@@ -26,7 +26,7 @@ enum SpotifyError: LocalizedError {
     }
 }
 
-/// Refresh token: Keychain only. Access token: memory only. Client ID: UserDefaults (not a secret). No client secret.
+/// Refresh token: private file (HuddleCore.TokenFile). Access token: memory only. Client ID: UserDefaults (not a secret). No client secret.
 @MainActor
 final class SpotifyAuth: ObservableObject {
     nonisolated static let service = "dev.agenthuddle.spotify"
@@ -34,8 +34,8 @@ final class SpotifyAuth: ObservableObject {
     private static let clientKey = "spotifyClientID"
 
     @Published private(set) var connected = false
-    @Published private(set) var checking = true            // the Keychain read runs in the background after launch
-    @Published private(set) var keychainUnreadable = false // read failed or was denied; the item is left alone
+    @Published private(set) var checking = true            // the token file read runs in the background after launch
+    @Published private(set) var tokenUnreadable = false    // the file exists but could not be read; it is left alone
     @Published var loginMessage: String?          // "Waiting for the browser…" / "Login failed"
     private var accessToken: String?
     private var expiry = Date.distantPast
@@ -52,11 +52,11 @@ final class SpotifyAuth: ObservableObject {
         if HuddleServer.envDebug { checking = false; return }   // debug copies never touch the Keychain (it would prompt the user)
         let gen = generation
         Task { [weak self] in
-            let r = await Self.offMain { Self.keychainRead() }
+            let r = await Self.offMain { Self.loadAtLaunch() }
             guard let self, gen == self.generation else { return }   // disconnect() already settled the state
             checking = false
-            connected = r.token != nil
-            keychainUnreadable = r.status != errSecSuccess && r.status != errSecItemNotFound
+            if case .token = r { connected = true } else { connected = false }
+            tokenUnreadable = r == .unreadable
         }
     }
 
@@ -117,7 +117,7 @@ final class SpotifyAuth: ObservableObject {
         if !forceRefresh, let t = accessToken, expiry > Date().addingTimeInterval(30) { return t }
         if let t = refreshTask { return try await t.value }
         let task = Task { [clientID] () -> String in
-            guard let refresh = await Self.offMain({ Self.keychainRead() }).token else { throw SpotifyError.notConnected }
+            guard case .token(let refresh) = await Self.offMain({ TokenFile.read() }) else { throw SpotifyError.notConnected }
             return try await self.refreshed(refresh, clientID)
         }
         refreshTask = task
@@ -155,14 +155,14 @@ final class SpotifyAuth: ObservableObject {
         let rt = o["refresh_token"] as? String   // a refresh may omit a new one: keep the old
         if params["grant_type"] == "authorization_code" && rt == nil { throw SpotifyError.other("Spotify login failed 😕") }
         if let rt {
-            let st = await Self.offMain { Self.keychainWrite(rt) }
+            let saved = await Self.offMain { (try? TokenFile.write(rt)) != nil }
             guard gen == generation else { Self.deleteInBackground(); throw CancellationError() }   // disconnected during the write: undo it
-            guard st == errSecSuccess else { throw SpotifyError.keychain(st) }   // nothing saved: do not look connected
+            guard saved else { throw SpotifyError.tokenSave }   // nothing saved: do not look connected
         }
         accessToken = at
         expiry = Date().addingTimeInterval((o["expires_in"] as? Double) ?? 3600)
         connected = true
-        keychainUnreadable = false
+        tokenUnreadable = false
     }
 
     func disconnect() {
@@ -175,7 +175,7 @@ final class SpotifyAuth: ObservableObject {
         gate.cancel()
         connected = false
         checking = false
-        keychainUnreadable = false
+        tokenUnreadable = false
     }
 
     private static func form(_ p: [String: String]) -> String {
@@ -183,35 +183,40 @@ final class SpotifyAuth: ObservableObject {
         return p.map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: ok) ?? "")" }.joined(separator: "&")
     }
 
-    // MARK: Keychain (generic password, service dev.agenthuddle.spotify)
+    // MARK: storage
 
-    nonisolated private static func baseQuery() -> [String: Any] {
+    // File I/O and the one-time Keychain read can block (the Keychain on a user prompt), so every call goes through this serial queue.
+    private static let ioQueue = DispatchQueue(label: "dev.agenthuddle.spotify-token")
+    static func offMain<T>(_ f: @escaping () -> T) async -> T {
+        await withCheckedContinuation { c in ioQueue.async { c.resume(returning: f()) } }
+    }
+    static func deleteInBackground() { ioQueue.async { TokenFile.delete() } }
+
+    private nonisolated static let migratedKey = "spotifyKeychainMigrated"
+
+    /// Reads the token file. Once ever, when there is no file, moves the token from the old Keychain item into it;
+    /// after that attempt (whatever its result) the app never calls SecItem* again.
+    nonisolated static func loadAtLaunch() -> TokenFile.ReadResult {
+        let r = TokenFile.read()
+        guard r == .missing, !UserDefaults.standard.bool(forKey: migratedKey) else { return r }
+        UserDefaults.standard.set(true, forKey: migratedKey)
+        guard let old = legacyKeychainRead() else { return .missing }
+        guard (try? TokenFile.write(old)) != nil else { return .token(old) }   // keep the Keychain item if the file could not be written
+        legacyKeychainDelete()
+        return .token(old)
+    }
+
+    // Legacy Keychain item (generic password, service dev.agenthuddle.spotify): migration only.
+    nonisolated private static func legacyQuery() -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "refresh-token"]
     }
-    // shortcut: ad-hoc signing makes macOS re-prompt for Keychain access after each rebuild; sign with a stable Developer ID to remove the prompt
-    // SecItem* can block on a user prompt, so every call goes through this serial queue, never the main thread.
-    private static let kcQueue = DispatchQueue(label: "dev.agenthuddle.keychain")
-    static func offMain<T>(_ f: @escaping () -> T) async -> T {
-        await withCheckedContinuation { c in kcQueue.async { c.resume(returning: f()) } }
-    }
-    static func deleteInBackground() { kcQueue.async { keychainDelete() } }
-
-    nonisolated static func keychainRead() -> (token: String?, status: OSStatus) {
-        var q = baseQuery()
+    nonisolated private static func legacyKeychainRead() -> String? {
+        var q = legacyQuery()
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        let st = SecItemCopyMatching(q as CFDictionary, &out)
-        guard st == errSecSuccess, let d = out as? Data else { return (nil, st) }
-        return (String(data: d, encoding: .utf8), st)
+        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
+        return String(data: d, encoding: .utf8)
     }
-    nonisolated static func keychainWrite(_ s: String) -> OSStatus {
-        let data = Data(s.utf8)
-        let st = SecItemUpdate(baseQuery() as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        guard st == errSecItemNotFound else { return st }
-        var q = baseQuery()
-        q[kSecValueData as String] = data
-        return SecItemAdd(q as CFDictionary, nil)
-    }
-    nonisolated static func keychainDelete() { SecItemDelete(baseQuery() as CFDictionary) }
+    nonisolated private static func legacyKeychainDelete() { SecItemDelete(legacyQuery() as CFDictionary) }
 }
