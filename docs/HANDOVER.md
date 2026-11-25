@@ -154,8 +154,8 @@ Facts that were only in those chats or the README, recorded here:
   to use 47850 and never to run `scripts/make-app.sh` or touch `/Applications`.
 - Lobby: exact per-milestone state is in `Sources/AgentHuddle/LobbyWeb/STATUS.md`. Milestones 4-6
   were never loaded in a browser; the app window (WKWebView, "Open Lobby" menu item) is not started.
-- Never tested live: "In app" hand-back, the jump arrow on a real row, Codex robots, usage-limit
-  detection, Launch at Login across a real restart.
+- Never tested live: "In app" hand-back, usage-limit detection, Launch at Login across a real
+  restart. (Jump arrow and Codex robots passed live on 2026-11-25, see the tests below.)
 - Codex has three worktrees at `~/.codex/worktrees/{4103,97b6,e32b}/agent-huddle`, all on eb3e888
   with uncommitted edits: 4103 lobby page (`index.html`, `main.js`, `style.css` differ from main),
   97b6 widget files (four differ from main; which side is newer was not checked), e32b
@@ -180,6 +180,20 @@ Tests on 2026-11-25, after commit 0e19d14 (313 checks pass):
   The installed app does not have this fix until the next ship.
 - A `HOME=` override does not redirect the app (`homeDirectoryForCurrentUser` ignores it), so a
   test copy always reads the real `~/.codex/sessions`.
+
+Live tests on 2026-11-25, installed app built from 7f3f7f6, with the user:
+- Jump arrow: PASSED. The user clicked the arrow on the row "Versaly Outreach Machine" (session
+  f31670d6, desktop chat `local_23d93166…` titled "Advisor fable") and the Claude app opened exactly
+  that chat. The arrow is drawn on every row (`SessionRow.swift:71`); only the target differs.
+- Codex robot: PASSED. The user sent a Codex message; the test copy (default `/ui-snapshot` variant
+  plus `HUDDLE_START_CODEX=1`) drew one robot "spotify-uk-rap-handover", status working, under the
+  Codex tab, with limits "85% · 5h 23% · week". The user then saw the same row in the real widget.
+- `/ui-snapshot` works as written for Claude rows, but two gaps for Codex: (1) Codex robots sit
+  behind the Claude/Codex toggle, so the default snapshot shows the Claude tab unless the copy is
+  started with `HUDDLE_START_CODEX=1` (debug only); the skill does not say this. (2) `/state` never
+  lists Codex sessions (only the panel reads `CodexScanner`), so a Codex chat cannot be checked
+  through `/state`. The `live` variant was not needed. Test copy killed; the real app stayed in
+  normal mode (`/debug/decide` 404, `/state` 200).
 
 Keychain prompt, 2026-11-25: stable signing was tried and does NOT stop it.
 - Done: a self-signed certificate "Agent Huddle Local Signing" is in the user's login keychain
