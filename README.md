@@ -1,6 +1,8 @@
-# Agent Huddle
+# Pitwall
 
-Agent Huddle is a floating macOS widget that lists every running Claude Code session, shows what each one is doing, and lets you approve permission prompts and answer agent questions without switching windows. It receives events from Claude Code's HTTP hooks on a local server and holds permission and question requests open until you decide.
+Pitwall (formerly Agent Huddle) is a floating macOS widget that lists every running Claude Code session, shows what each one is doing, and lets you approve permission prompts and answer agent questions without switching windows. It receives events from Claude Code's HTTP hooks on a local server and holds permission and question requests open until you decide.
+
+> The app, its Swift targets and its data folder still use the internal name `AgentHuddle`; only the project name changed.
 
 ## Requirements
 
