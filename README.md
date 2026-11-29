@@ -1,8 +1,62 @@
+<div align="center">
+
 # Pitwall
+
+**See every Claude Code session at a glance, and approve its requests without switching windows.**
+
+![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
+![SwiftUI](https://img.shields.io/badge/UI-SwiftUI%20%2B%20AppKit-0A84FF)
+![Local only](https://img.shields.io/badge/server-127.0.0.1%20only-2EA043)
+[![Release](https://img.shields.io/github/v/release/gregoryngatia/agent-pitwall?include_prereleases)](https://github.com/gregoryngatia/agent-pitwall/releases)
+
+<img src="docs/demo.gif" alt="Pitwall panel: three Claude Code sessions appear, then one asks to run a Bash command and another asks a question" width="440">
+
+<sub>Real screen capture of the running app, driven by scripted hook events (not live sessions). The panel title still reads "Agent Huddle", the app's internal name.</sub>
+
+</div>
 
 Pitwall (formerly Agent Huddle) is a floating macOS widget that lists every running Claude Code session, shows what each one is doing, and lets you approve permission prompts and answer agent questions without switching windows. It receives events from Claude Code's HTTP hooks on a local server and holds permission and question requests open until you decide.
 
 > The app, its Swift targets and its data folder still use the internal name `AgentHuddle`; only the project name changed.
+
+## Features
+
+| | |
+|---|---|
+| **Every session in one panel** | Each Claude Code session gets a row with its folder name, current tool or status, a step counter when it keeps a task list, and a robot avatar whose face shows the status. |
+| **Approve from anywhere** | Permission requests show the exact command with **Allow**, **Deny** or **In app** (hand it back to Claude Code). Requests are held open until you answer, and handed back after 9 minutes. |
+| **Answer agent questions** | `AskUserQuestion` prompts appear as a card with the options, so you can answer without finding the right window. |
+| **Stays out of the way** | Floats above your windows, fades to 18% and lets clicks through when nothing needs you, and wakes the moment a session does. Toggle with **Control+Option+H**. |
+| **Menu bar and sound** | A menu bar robot with a count of waiting sessions, an optional chime, and Launch at Login. |
+| **Jump to the session** | Opens the exact chat in the Claude desktop app or the session in VS Code. |
+| **Codex tab (read-only)** | Watches recent local Codex session logs and shows their status. It cannot approve anything. |
+| **Spotify DJ robot** | Optional: queue songs to Spotify from the panel (PKCE, no client secret). |
+| **Fails open** | If Pitwall isn't running, Claude Code behaves exactly as normal. |
+
+## How it works
+
+```mermaid
+flowchart LR
+    CC["Claude Code sessions"] -- "HTTP hooks (JSON)" --> S["Local server<br/>127.0.0.1:47821/hook"]
+    S --> St["Session store"]
+    St --> P["Floating SwiftUI panel<br/>and menu bar robot"]
+    P -- "Allow / Deny / answer" --> S
+    S -- "hook response" --> CC
+```
+
+Claude Code posts each hook event to the local server. Status events update the session store and the panel. Permission requests and questions are held open as pending HTTP requests until you click a button; your answer goes back to Claude Code as the hook's response. Details below and in [docs/SPEC.md](docs/SPEC.md).
+
+<details>
+<summary>Static screenshot</summary>
+
+<img src="docs/screenshot.png" alt="Pitwall panel with a pending Bash permission request and a question" width="440">
+
+</details>
+
+## Install
+
+Download `Pitwall-0.1.0-macOS.zip` from [Releases](https://github.com/gregoryngatia/agent-pitwall/releases) (Apple Silicon, macOS 14+), unzip it and move `AgentHuddle.app` to Applications. It is ad-hoc signed, not notarized, so macOS will block the first launch: allow it under System Settings > Privacy & Security > "Open Anyway", or run `xattr -dr com.apple.quarantine /Applications/AgentHuddle.app`. Then connect your sessions as described in [Connect your Claude Code sessions](#connect-your-claude-code-sessions). Or build it yourself:
 
 ## Requirements
 
@@ -85,7 +139,7 @@ Choose one of two options.
 **(b) Every session.** Run:
 
 ```bash
-claude plugin marketplace add /Users/user/PROJECTS/agent-huddle
+claude plugin marketplace add /path/to/agent-pitwall   # this repo's folder
 claude plugin install agent-huddle@agent-huddle-local
 ```
 
